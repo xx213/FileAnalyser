@@ -399,6 +399,170 @@ public class DuplicateDetectionServiceTests : IDisposable
         };
     }
 
+    /// <summary>
+    /// Test: Original file is identified by earliest creation date.
+    /// </summary>
+    [Fact]
+    public async Task DetectDuplicatesAsync_MultipleIdenticalFiles_IdentifiesEarliestAsOriginal()
+    {
+        // Arrange
+        var file1Path = Path.Combine(_testDirectory, "file1.txt");
+        var file2Path = Path.Combine(_testDirectory, "file2.txt");
+        var file3Path = Path.Combine(_testDirectory, "file3.txt");
+        const string content = "duplicate content";
+
+        // Create files with different modification times
+        File.WriteAllText(file1Path, content);
+        var file1Info = new FileInfo(file1Path);
+
+        // Create file2 (newer)
+        File.WriteAllText(file2Path, content);
+        File.SetLastWriteTimeUtc(file2Path, file1Info.LastWriteTimeUtc.AddSeconds(10));
+
+        // Create file3 (newest)
+        File.WriteAllText(file3Path, content);
+        File.SetLastWriteTimeUtc(file3Path, file1Info.LastWriteTimeUtc.AddSeconds(20));
+
+        var file1Time = File.GetLastWriteTimeUtc(file1Path);
+        var file2Time = File.GetLastWriteTimeUtc(file2Path);
+        var file3Time = File.GetLastWriteTimeUtc(file3Path);
+
+        var files = new List<FileEntry>
+        {
+            new() { Id = 1, FileName = "file1.txt", FullPath = file1Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = file1Time },
+            new() { Id = 2, FileName = "file2.txt", FullPath = file2Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = file2Time },
+            new() { Id = 3, FileName = "file3.txt", FullPath = file3Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = file3Time }
+        };
+
+        // Act
+        var duplicates = await _service.DetectDuplicatesAsync(files);
+
+        // Assert
+        Assert.Single(duplicates);
+        Assert.NotNull(duplicates[0].OriginalFile);
+        Assert.Equal("file1.txt", duplicates[0].OriginalFile!.FileName);
+        Assert.Equal(3, duplicates[0].Files.Count);
+        Assert.Equal(2, duplicates[0].DuplicateFiles.Count);
+    }
+
+    /// <summary>
+    /// Test: OriginalFile property is set for all duplicate groups.
+    /// </summary>
+    [Fact]
+    public async Task DetectDuplicatesAsync_WithDuplicates_SetsOriginalFileForAllGroups()
+    {
+        // Arrange
+        var files = CreateIdenticalFiles(_testDirectory, 3, "test content");
+
+        // Act
+        var duplicates = await _service.DetectDuplicatesAsync(files);
+
+        // Assert
+        Assert.Single(duplicates);
+        Assert.True(duplicates[0].HasIdentifiedOriginal);
+        Assert.NotNull(duplicates[0].OriginalFile);
+    }
+
+    /// <summary>
+    /// Test: DuplicateFiles list excludes the original file.
+    /// </summary>
+    [Fact]
+    public async Task DetectDuplicatesAsync_WithDuplicates_DuplicateFilesExcludesOriginal()
+    {
+        // Arrange
+        var file1Path = Path.Combine(_testDirectory, "file1.txt");
+        var file2Path = Path.Combine(_testDirectory, "file2.txt");
+        var file3Path = Path.Combine(_testDirectory, "file3.txt");
+        var file4Path = Path.Combine(_testDirectory, "file4.txt");
+        const string content = "content";
+
+        File.WriteAllText(file1Path, content);
+        File.WriteAllText(file2Path, content);
+        File.WriteAllText(file3Path, content);
+        File.WriteAllText(file4Path, content);
+
+        var files = new List<FileEntry>
+        {
+            new() { Id = 1, FileName = "file1.txt", FullPath = file1Path, SizeBytes = content.Length, DirectoryPath = _testDirectory },
+            new() { Id = 2, FileName = "file2.txt", FullPath = file2Path, SizeBytes = content.Length, DirectoryPath = _testDirectory },
+            new() { Id = 3, FileName = "file3.txt", FullPath = file3Path, SizeBytes = content.Length, DirectoryPath = _testDirectory },
+            new() { Id = 4, FileName = "file4.txt", FullPath = file4Path, SizeBytes = content.Length, DirectoryPath = _testDirectory }
+        };
+
+        // Act
+        var duplicates = await _service.DetectDuplicatesAsync(files);
+
+        // Assert
+        Assert.Single(duplicates);
+        var group = duplicates[0];
+
+        Assert.Equal(4, group.Files.Count);
+        Assert.Equal(3, group.DuplicateFiles.Count);
+        Assert.DoesNotContain(group.OriginalFile, group.DuplicateFiles);
+    }
+
+    /// <summary>
+    /// Test: Original file uses alphabetical order when dates are identical.
+    /// </summary>
+    [Fact]
+    public async Task DetectDuplicatesAsync_SameDateFiles_UsesAlphabeticalOrder()
+    {
+        // Arrange
+        var file1Path = Path.Combine(_testDirectory, "z_file.txt");
+        var file2Path = Path.Combine(_testDirectory, "a_file.txt");
+        const string content = "content";
+
+        File.WriteAllText(file1Path, content);
+        File.WriteAllText(file2Path, content);
+
+        var sameTime = DateTime.UtcNow;
+        File.SetLastWriteTimeUtc(file1Path, sameTime);
+        File.SetLastWriteTimeUtc(file2Path, sameTime);
+
+        // Create in alphabetical order so a_file is added first to group
+        var files = new List<FileEntry>
+        {
+            new() { Id = 2, FileName = "a_file.txt", FullPath = file2Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = sameTime },
+            new() { Id = 1, FileName = "z_file.txt", FullPath = file1Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = sameTime }
+        };
+
+        // Act
+        var duplicates = await _service.DetectDuplicatesAsync(files);
+
+        // Assert
+        Assert.Single(duplicates);
+        // Original should be a_file since it comes first alphabetically (and both have same date)
+        Assert.Equal("a_file.txt", duplicates[0].OriginalFile!.FileName);
+    }
+
+    /// <summary>
+    /// Test: Multiple duplicate groups each have correct original identified.
+    /// </summary>
+    [Fact]
+    public async Task DetectDuplicatesAsync_MultipleDuplicateGroups_IdentifiesOriginalForEach()
+    {
+        // Arrange
+        var group1Files = CreateIdenticalFiles(_testDirectory, 2, "content1", "group1_");
+        var group2Files = CreateIdenticalFiles(_testDirectory, 3, "content2", "group2_");
+        var allFiles = group1Files.Concat(group2Files).ToList();
+
+        // Act
+        var duplicates = await _service.DetectDuplicatesAsync(allFiles);
+
+        // Assert
+        Assert.Equal(2, duplicates.Count);
+
+        foreach (var group in duplicates)
+        {
+            Assert.NotNull(group.OriginalFile);
+            Assert.True(group.HasIdentifiedOriginal);
+            Assert.Contains(group.OriginalFile, group.Files);
+            Assert.DoesNotContain(group.OriginalFile, group.DuplicateFiles);
+        }
+    }
+
+    // Helper methods
+
     private List<FileEntry> CreateIdenticalFiles(
         string directory,
         int count,
@@ -423,3 +587,4 @@ public class DuplicateDetectionServiceTests : IDisposable
         return files;
     }
 }
+

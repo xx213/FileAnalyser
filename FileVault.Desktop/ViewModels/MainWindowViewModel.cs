@@ -160,6 +160,11 @@ public class MainWindowViewModel : INotifyPropertyChanged
     public ObservableCollection<DuplicateGroup> DuplicateGroups { get; } = new();
 
     /// <summary>
+    /// Gets the collection of original files from detected duplicate groups.
+    /// </summary>
+    public ObservableCollection<FileEntry> OriginalFiles { get; } = new();
+
+    /// <summary>
     /// Gets the total number of duplicate groups found.
     /// </summary>
     public int TotalDuplicateGroups
@@ -704,6 +709,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         {
             StatusMessage = "Detecting duplicates...";
             DuplicateGroups.Clear();
+            OriginalFiles.Clear();
             TotalDuplicateGroups = 0;
             TotalWastedSpaceBytes = 0;
 
@@ -721,6 +727,16 @@ public class MainWindowViewModel : INotifyPropertyChanged
             foreach (var group in duplicates)
             {
                 DuplicateGroups.Add(group);
+
+                // Track the original file separately
+                if (group.HasIdentifiedOriginal && group.OriginalFile != null)
+                {
+                    // Avoid adding duplicate entries (same file might be original in multiple comparisons)
+                    if (!OriginalFiles.Any(f => f.Id == group.OriginalFile.Id))
+                    {
+                        OriginalFiles.Add(group.OriginalFile);
+                    }
+                }
             }
 
             TotalDuplicateGroups = duplicates.Count;

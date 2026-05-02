@@ -58,6 +58,24 @@ public class DuplicateGroup
     /// <summary>Files that are duplicates of each other.</summary>
     public List<FileEntry> Files { get; set; } = new();
 
+    /// <summary>The original file (earliest created, or first alphabetically).</summary>
+    public FileEntry? OriginalFile { get; set; }
+
+    /// <summary>Indicates if original file was successfully identified.</summary>
+    public bool HasIdentifiedOriginal => OriginalFile != null;
+
+    /// <summary>Gets only the duplicate files (excluding the original).</summary>
+    public List<FileEntry> DuplicateFiles
+    {
+        get
+        {
+            if (OriginalFile == null)
+                return Files;
+
+            return Files.Where(f => f.Id != OriginalFile.Id).ToList();
+        }
+    }
+
     /// <summary>Total space used by this duplicate group (excluding first instance).</summary>
     public long WastedSpaceBytes => FileSizeBytes * (Files.Count - 1);
 

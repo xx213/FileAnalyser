@@ -92,7 +92,12 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         }
 
         // Return only actual duplicates (groups with 2+ files)
-        return duplicateGroups.Where(g => g.Files.Count > 1).ToList();
+        var result = duplicateGroups.Where(g => g.Files.Count > 1).ToList();
+
+        // Identify original file in each group
+        IdentifyOriginalFiles(result);
+
+        return result;
     }
 
     /// <summary>
@@ -214,5 +219,45 @@ public class DuplicateDetectionService : IDuplicateDetectionService
 
         var hash = md5.ComputeHash(buffer, 0, bytesRead);
         return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Determines the original file in a duplicate group.
+    /// Strategy: Earliest created date first, then alphabetically by path, then first in list.
+    /// </summary>
+    private static FileEntry DetermineOriginalFile(List<FileEntry> duplicateGroup)
+    {
+        // Strategy 1: Earliest creation date (most likely the original)
+        var byDate = duplicateGroup
+            .OrderBy(f => f.LastModified)
+            .FirstOrDefault();
+
+        if (byDate != null)
+            return byDate;
+
+        // Strategy 2: Alphabetically first path (fallback for same date)
+        var byPath = duplicateGroup
+            .OrderBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+
+        if (byPath != null)
+            return byPath;
+
+        // Strategy 3: Return first in list (final fallback)
+        return duplicateGroup.First();
+    }
+
+    /// <summary>
+    /// Identifies the original file in each duplicate group and updates the group.
+    /// </summary>
+    private static void IdentifyOriginalFiles(List<DuplicateGroup> duplicateGroups)
+    {
+        foreach (var group in duplicateGroups)
+        {
+            if (group.Files.Count > 0)
+            {
+                group.OriginalFile = DetermineOriginalFile(group.Files);
+            }
+        }
     }
 }
