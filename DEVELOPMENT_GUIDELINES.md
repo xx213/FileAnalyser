@@ -1,6 +1,7 @@
 # FileAnalyser Development Guidelines - Quick Card
 
-**Keep this handy while coding** ⚡
+**Keep this handy while coding** ⚡  
+**.NET 10 | WPF | EF Core 10 | SQLite**
 
 ---
 

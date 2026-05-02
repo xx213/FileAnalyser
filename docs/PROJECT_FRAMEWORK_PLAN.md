@@ -18,9 +18,9 @@
 - Data analysis and reporting capabilities
 
 ### Target Platform
-- **.NET 8** with Windows-specific features
+- **.NET 10** with Windows-specific features
 - **WPF** for modern UI
-- **Entity Framework Core** for data access
+- **Entity Framework Core 10** for data access
 - **SQLite** for local database
 
 ---
@@ -280,10 +280,11 @@ CREATE TABLE FileAnalysis (
 
 | Category | Technology | Version |
 |----------|-----------|---------|
-| **Framework** | .NET | 8.0 |
+| **Framework** | .NET | 10.0 |
+| **Language** | C# | 14.0 |
 | **UI** | WPF | Built-in |
 | **Database** | SQLite | Latest |
-| **ORM** | Entity Framework Core | 8.0.0 |
+| **ORM** | Entity Framework Core | 10.0 |
 | **Testing** | xUnit / NUnit | Latest |
 | **Pattern** | MVVM | - |
 
@@ -292,7 +293,7 @@ CREATE TABLE FileAnalysis (
 ## 📦 NuGet Packages to Add
 
 ### Currently Installed
-- `Microsoft.EntityFrameworkCore.Sqlite` v8.0.0
+- `Microsoft.EntityFrameworkCore.Sqlite` v10.0.0
 
 ### To Install
 ```

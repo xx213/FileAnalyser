@@ -36,4 +36,13 @@ public class FileEntry
 
     /// <summary>Parent directory path</summary>
     public string DirectoryPath { get; set; } = string.Empty;
+
+    /// <summary>Foreign key: ID of the scan job that discovered this file.</summary>
+    public int ScanJobId { get; set; }
+
+    /// <summary>Navigation property: The scan job that discovered this file.</summary>
+    public virtual ScanJob ScanJob { get; set; } = null!;
+
+    /// <summary>Navigation property: Analysis results for this file.</summary>
+    public virtual ICollection<FileAnalysis> Analyses { get; set; } = new List<FileAnalysis>();
 }

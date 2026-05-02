@@ -1,7 +1,7 @@
 # Copilot Instructions — FileAnalyser (Memory & Performance Aware)
 
 > **Development workflow with memory & performance guardrails**  
-> For .NET 8 WPF Desktop Application (File Scanning + Database Storage)  
+> For .NET 10 WPF Desktop Application (File Scanning + Database Storage)  
 > **Status**: ACTIVE ✅
 
 ---
@@ -561,16 +561,16 @@ public async Task<List<FileEntry>> ScanFolderAsync(string folderPath)
 
 ## §14. Technology Stack
 
-- **Language:** C# 12.0 (.NET 8.0)
+- **Language:** C# 14.0 (.NET 10.0)
 - **UI:** WPF (XAML)
-- **ORM:** Entity Framework Core 8.0
+- **ORM:** Entity Framework Core 10.0
 - **Database:** SQLite
 - **Pattern:** MVVM (Model-View-ViewModel)
 - **Testing:** xUnit + Entity Framework In-Memory
 - **Build:** dotnet CLI
 - **Version Control:** Git (GitHub)
 
-**Key Versions:** .NET 8.0+, C# 12.0+, EF Core 8.0+, xUnit 2.6+
+**Key Versions:** .NET 10.0+, C# 14.0+, EF Core 10.0+, xUnit 2.6+
 
 ---
 
