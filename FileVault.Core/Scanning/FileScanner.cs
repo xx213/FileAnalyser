@@ -1,6 +1,5 @@
 using FileVault.Data.Models;
 using Microsoft.Extensions.Logging;
-using System.Text.RegularExpressions;
 
 namespace FileVault.Core.Scanning;
 
@@ -99,26 +98,22 @@ public class FileScanner : IFileScanner
         if (!Directory.Exists(rootPath))
             return 0;
 
-        int count = 0;
-
         try
         {
-            await CountDirectoriesAsync(rootPath, ref count, maxDepth, 0, cancellationToken);
+            return await CountDirectoriesAsync(rootPath, maxDepth, 0, cancellationToken);
         }
         catch (Exception ex)
         {
             _logger?.LogWarning($"Error estimating directory count: {ex.Message}");
+            return 0;
         }
-
-        return count;
     }
 
     /// <summary>
-    /// Recursively counts directories.
+    /// Recursively counts directories and returns the total count.
     /// </summary>
-    private async Task CountDirectoriesAsync(
+    private async Task<int> CountDirectoriesAsync(
         string path,
-        ref int count,
         int maxDepth,
         int currentDepth,
         CancellationToken cancellationToken)
@@ -126,7 +121,9 @@ public class FileScanner : IFileScanner
         await Task.Yield(); // Allow cancellation check
 
         if (maxDepth > 0 && currentDepth >= maxDepth)
-            return;
+            return 0;
+
+        int count = 0;
 
         try
         {
@@ -138,13 +135,16 @@ public class FileScanner : IFileScanner
                 if (cancellationToken.IsCancellationRequested)
                     break;
 
-                await CountDirectoriesAsync(dir, ref count, maxDepth, currentDepth + 1, cancellationToken);
+                var subCount = await CountDirectoriesAsync(dir, maxDepth, currentDepth + 1, cancellationToken);
+                count += subCount;
             }
         }
         catch (UnauthorizedAccessException)
         {
             // Skip directories we can't access
         }
+
+        return count;
     }
 
     /// <summary>
@@ -205,7 +205,7 @@ public class FileScanner : IFileScanner
                     scanProgress.TotalBytes += fileInfo.Length;
                     scanProgress.CurrentPath = directoryPath;
 
-                    // Report progress every 50 files or on demand
+                    // Report progress every 50 files
                     if (scanProgress.FilesScanned % 50 == 0)
                     {
                         scanProgress.Elapsed = DateTime.UtcNow - startTime;
@@ -309,7 +309,6 @@ public class FileScanner : IFileScanner
 
         // Check for known cloud storage paths
         var path = fileInfo.FullName.ToLowerInvariant();
-
         var cloudProviders = new[] { "onedrive", "dropbox", "gdrive", "icloud", "sharepoint", "nextcloud" };
 
         return cloudProviders.Any(provider => path.Contains($"\\{provider}\\") || path.Contains($"/{provider}/"));
