@@ -568,12 +568,29 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Selects a folder for scanning (allows manual entry or dialog).
+    /// Selects a folder for scanning using a simple folder path input.
+    /// For now, uses manual entry. In production, would use native folder picker.
     /// </summary>
     private void SelectFolder()
     {
-        // Folder selection would be implemented here
-        // Could use platform-specific dialogs or allow manual entry
+        // Create a simple input dialog for folder selection
+        var folderPath = Microsoft.VisualBasic.Interaction.InputBox(
+            "Enter the folder path to scan:",
+            "Select Folder",
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+
+        if (!string.IsNullOrWhiteSpace(folderPath))
+        {
+            if (Directory.Exists(folderPath))
+            {
+                FolderPath = folderPath;
+                StatusMessage = $"Selected: {folderPath}";
+            }
+            else
+            {
+                StatusMessage = $"Invalid folder path: {folderPath}";
+            }
+        }
     }
 
     /// <summary>

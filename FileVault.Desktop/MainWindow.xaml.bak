@@ -1,0 +1,231 @@
+<Window x:Class="FileVault.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:FileVault.Desktop"
+        xmlns:views="clr-namespace:FileVault.Desktop.Views"
+        xmlns:converters="clr-namespace:FileVault.Desktop.Converters"
+        mc:Ignorable="d"
+        Title="FileVault - File Analyzer" 
+        Height="700" 
+        Width="1200"
+        Background="#F5F5F5"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <converters:BoolToColorConverter x:Key="BoolToColorConverter" />
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header Section -->
+        <Border Grid.Row="0" Background="#2E3440" Padding="20">
+            <StackPanel Orientation="Vertical">
+                <TextBlock Text="FileVault File Analyzer" 
+                           FontSize="24" 
+                           FontWeight="Bold" 
+                           Foreground="White" 
+                           Margin="0,0,0,10" />
+                <TextBlock Text="Scan directories to analyze file distributions, detect duplicates, and manage storage" 
+                           FontSize="12" 
+                           Foreground="#ECEFF4" />
+            </StackPanel>
+        </Border>
+
+        <!-- Control Section -->
+        <Border Grid.Row="1" Background="White" BorderThickness="0,0,0,1" BorderBrush="#E0E0E0" Padding="20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Folder Selection -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Folder:" 
+                               VerticalAlignment="Center" 
+                               Margin="0,0,10,0" 
+                               FontWeight="Bold" />
+                    <TextBox Text="{Binding FolderPath, Mode=OneWay}" 
+                             Height="35" 
+                             IsReadOnly="True" 
+                             Padding="10,7,10,7" 
+                             FontSize="12" 
+                             Background="#F9F9F9" 
+                             BorderThickness="1" 
+                             BorderBrush="#CCCCCC"
+                             Margin="0,0,10,0" 
+                             Width="600" />
+                    <Button Command="{Binding SelectFolderCommand}" 
+                            Content="Browse..." 
+                            Height="35" 
+                            Padding="20,7,20,7" 
+                            FontSize="12" 
+                            Background="#5E81AC" 
+                            Foreground="White" 
+                            BorderThickness="0"
+                            Margin="0,0,10,0" />
+                </StackPanel>
+
+                <!-- Action Buttons -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding StartScanCommand}" 
+                            Content="Start Scan" 
+                            Height="35" 
+                            Padding="20,7,20,7" 
+                            FontSize="12" 
+                            Background="#88C55D" 
+                            Foreground="White" 
+                            BorderThickness="0"
+                            Margin="0,0,10,0" />
+                    <Button Command="{Binding CancelScanCommand}" 
+                            Content="Cancel" 
+                            Height="35" 
+                            Padding="20,7,20,7" 
+                            FontSize="12" 
+                            Background="#BF616A" 
+                            Foreground="White" 
+                            BorderThickness="0"
+                            Margin="0,0,10,0" />
+                    <Button Command="{Binding DetectDuplicatesCommand}" 
+                            Content="Detect Duplicates" 
+                            Height="35" 
+                            Padding="20,7,20,7" 
+                            FontSize="12" 
+                            Background="#9C27B0" 
+                            Foreground="White" 
+                            BorderThickness="0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main Content Section -->
+        <Border Grid.Row="2" Padding="20">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Status Display -->
+                <TextBlock Grid.Row="0" 
+                           Text="{Binding StatusMessage}" 
+                           FontSize="12" 
+                           Foreground="#333333" 
+                           Margin="0,0,0,10" />
+
+                <!-- Progress Bar -->
+                <ProgressBar Grid.Row="1" 
+                             Value="{Binding ScanProgress, Mode=OneWay}" 
+                             Height="20" 
+                             Margin="0,0,0,10" 
+                             Background="#ECEFF4" 
+                             Foreground="#5E81AC" />
+
+                <!-- Statistics -->
+                <Grid Grid.Row="2" Margin="0,0,0,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Vertical">
+                        <TextBlock Text="Files Found:" FontSize="11" Foreground="#888888" />
+                        <TextBlock Text="{Binding TotalFilesFound, StringFormat=N0}" 
+                                   FontSize="16" 
+                                   FontWeight="Bold" 
+                                   Foreground="#2E3440" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Vertical">
+                        <TextBlock Text="Total Size:" FontSize="11" Foreground="#888888" />
+                        <TextBlock Text="{Binding TotalBytesScanned, StringFormat=N0}" 
+                                   FontSize="16" 
+                                   FontWeight="Bold" 
+                                   Foreground="#2E3440" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Vertical">
+                        <TextBlock Text="Duplicate Groups:" FontSize="11" Foreground="#888888" />
+                        <TextBlock Text="{Binding TotalDuplicateGroups, StringFormat=N0}" 
+                                   FontSize="16" 
+                                   FontWeight="Bold" 
+                                   Foreground="#9C27B0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" Orientation="Vertical">
+                        <TextBlock Text="Wasted Space:" FontSize="11" Foreground="#888888" />
+                        <TextBlock Text="{Binding FormattedWastedSpace}" 
+                                   FontSize="16" 
+                                   FontWeight="Bold" 
+                                   Foreground="#D32F2F" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Results TabControl -->
+                <TabControl Grid.Row="3" Margin="0,10,0,0" Background="#FFFFFF">
+                    <!-- File Results Tab -->
+                    <TabItem Header="File Results" Background="#FFFFFF">
+                        <DataGrid ItemsSource="{Binding FileResults}" 
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
+                                  IsReadOnly="True"
+                                  BorderThickness="0"
+                                  GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="#EEEEEE"
+                                  HeadersVisibility="Column"
+                                  Background="#FFFFFF">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="File Name" 
+                                                    Binding="{Binding FileName}" 
+                                                    Width="*" />
+                                <DataGridTextColumn Header="Size (Bytes)" 
+                                                    Binding="{Binding FileSizeBytes, StringFormat=N0}" 
+                                                    Width="Auto" />
+                                <DataGridTextColumn Header="Path" 
+                                                    Binding="{Binding FilePath}" 
+                                                    Width="2*" />
+                                <DataGridTextColumn Header="Modified" 
+                                                    Binding="{Binding ModifiedDate, StringFormat=g}" 
+                                                    Width="Auto" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+
+                    <!-- Duplicate Detection Tab -->
+                    <TabItem Header="Duplicate Detection" Background="#FFFFFF">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Background="#FAFAFA">
+                            <ItemsControl ItemsSource="{Binding DuplicateGroups}" Padding="10">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <views:DuplicateGroupDetailControl DuplicateGroup="{Binding}" Margin="0,0,0,15" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </Border>
+
+        <!-- Status Bar -->
+        <StatusBar Grid.Row="3" Background="#ECEFF4" Padding="10,5">
+            <StatusBarItem HorizontalAlignment="Left">
+                <TextBlock Text="{Binding StatusMessage}" FontSize="10" Foreground="#555555" />
+            </StatusBarItem>
+        </StatusBar>
+    </Grid>
+</Window>

@@ -1,0 +1,137 @@
+﻿<UserControl x:Class="FileVault.Desktop.Views.DuplicateGroupDetailControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignHeight="300" d:DesignWidth="600">
+    
+    <Grid Background="#FAFAFA">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header: Group Info -->
+        <Border Grid.Row="0" Background="#E8F5E9" BorderThickness="0,0,0,1" BorderBrush="#4CAF50" Padding="15">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Vertical">
+                    <TextBlock Text="Duplicate Group" FontSize="14" FontWeight="Bold" Foreground="#2E7D32" />
+                    <TextBlock Text="{Binding Files.Count, StringFormat=Size: {0} files}" FontSize="11" Foreground="#558B2F" Margin="0,3,0,0" />
+                </StackPanel>
+
+                <TextBlock Grid.Column="1" Text="{Binding WastedSpaceBytes, StringFormat=N0}" VerticalAlignment="Center" FontSize="11" Foreground="#558B2F" FontWeight="Bold" />
+            </Grid>
+        </Border>
+
+        <!-- Original File Section -->
+        <Border Grid.Row="1" Background="#FFFFFF" BorderThickness="0,0,0,2" BorderBrush="#4CAF50" Padding="15" Margin="0,0,0,5">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBlock Text="ORIGINAL FILE" FontSize="12" FontWeight="Bold" Foreground="#2E7D32" Margin="0,0,10,0" />
+                    <TextBlock Text="(Keep This)" FontSize="11" Foreground="#558B2F" FontStyle="Italic" />
+                </StackPanel>
+
+                <Border Grid.Row="1" Background="#F1F8E9" BorderThickness="1" BorderBrush="#8BC34A" Padding="12" Visibility="{Binding HasIdentifiedOriginal, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="{Binding OriginalFile.FullPath}" FontSize="11" FontWeight="Bold" Foreground="#1B5E20" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                        <Grid Grid.Row="1" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Created: " FontSize="10" Foreground="#558B2F" FontWeight="Bold" />
+                            <TextBlock Grid.Column="1" Text="{Binding OriginalFile.LastModified, StringFormat=g}" FontSize="10" Foreground="#558B2F" Margin="0,0,20,0" />
+                            <TextBlock Grid.Column="2" Text="Size: " FontSize="10" Foreground="#558B2F" FontWeight="Bold" />
+                            <TextBlock Grid.Column="3" Text="{Binding OriginalFile.SizeBytes, StringFormat=N0}" FontSize="10" Foreground="#558B2F" />
+                        </Grid>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Height="32">
+                            <Button Content="Keep" Padding="12,6" Background="#4CAF50" Foreground="White" BorderThickness="0" FontSize="10" Margin="0,0,8,0" Cursor="Hand" />
+                            <Button Content="Protect" Padding="12,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Cursor="Hand" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <TextBlock Grid.Row="1" Text="Original file could not be identified" FontSize="11" Foreground="#D32F2F" Visibility="{Binding HasIdentifiedOriginal, Converter={StaticResource InverseBoolToVisibilityConverter}}" Padding="10" />
+            </Grid>
+        </Border>
+
+        <!-- Duplicate Files Section -->
+        <Border Grid.Row="2" Padding="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Background="#FFEBEE" BorderThickness="0,0,0,2" BorderBrush="#F44336" Padding="15">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="DUPLICATE COPIES" FontSize="12" FontWeight="Bold" Foreground="#C62828" Margin="0,0,10,0" />
+                        <TextBlock Text="(Can Delete)" FontSize="11" Foreground="#D32F2F" FontStyle="Italic" />
+                        <TextBlock Text="{Binding DuplicateFiles.Count, StringFormat= - {0} duplicate(s)}" FontSize="11" Foreground="#D32F2F" Margin="10,0,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding DuplicateFiles}" Padding="15,10,15,10">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#FFF5F5" BorderThickness="1" BorderBrush="#EF5350" Padding="12" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Text="{Binding FullPath}" FontSize="11" FontWeight="Bold" Foreground="#B71C1C" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Created: " FontSize="10" Foreground="#D32F2F" FontWeight="Bold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding LastModified, StringFormat=g}" FontSize="10" Foreground="#D32F2F" Margin="0,0,20,0" />
+                                        <TextBlock Grid.Column="2" Text="Size: " FontSize="10" Foreground="#D32F2F" FontWeight="Bold" />
+                                        <TextBlock Grid.Column="3" Text="{Binding SizeBytes, StringFormat=N0}" FontSize="10" Foreground="#D32F2F" />
+                                    </Grid>
+
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal" Height="32">
+                                        <CheckBox VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Delete" VerticalAlignment="Center" FontSize="10" Foreground="#D32F2F" Margin="0,0,15,0" />
+                                        <Button Content="Open" Padding="10,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Margin="0,0,8,0" Cursor="Hand" />
+                                        <Button Content="Open Folder" Padding="10,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Cursor="Hand" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

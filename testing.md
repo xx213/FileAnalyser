@@ -1,14 +1,14 @@
-# testing.md - FileAnalyser Master Test Register
+﻿# testing.md - FileAnalyser Master Test Register
 
 **Version:** 1.2  
 **Last Updated:** May 2025  
 **Status:** Active  
 **Target Coverage:** 85%+  
-**Current Status:** 165/165 Tests Passing (100%)
+**Current Status:** 198/198 Tests Passing (100%)
 
 ---
 
-## 🎯 Testing Philosophy
+## ðŸŽ¯ Testing Philosophy
 
 FileAnalyser uses a **3-tier testing strategy** to ensure reliability across all layers:
 
@@ -20,98 +20,98 @@ FileAnalyser uses a **3-tier testing strategy** to ensure reliability across all
 
 ---
 
-## 📊 Coverage Dashboard
+## ðŸ“Š Coverage Dashboard
 
 ### Current Test Inventory
 ```
-Total Tests: 165/165 Passing ✅
-Execution Time: ~3.7 seconds
+Total Tests: 198/165 Passing âœ…
+Execution Time: ~7 seconds
 Coverage: 85%+
 
 By Layer:
-├── FileVault.Core (Services)       65 tests ✅
-├── FileVault.Desktop (ViewModel)   87 tests ✅
-├── FileVault.Data (Repositories)   12 tests ✅
-└── Miscellaneous                    1 test  ✅
+â”œâ”€â”€ FileVault.Core (Services)       65 tests âœ…
+â”œâ”€â”€ FileVault.Desktop (ViewModel)   87 tests âœ…
+â”œâ”€â”€ FileVault.Data (Repositories)   12 tests âœ…
+â””â”€â”€ Miscellaneous                    1 test  âœ…
 ```
 
 ### By Feature & Phase
 ```
 Data Layer (Phase 1):
-├── FileEntryRepository        10 tests ✅
-└── ScanJobRepository          12 tests ✅
+â”œâ”€â”€ FileEntryRepository        10 tests âœ…
+â””â”€â”€ ScanJobRepository          12 tests âœ…
 
 Core Layer - Phase 2 (FileScanner):
-└── Implicit in ViewModel tests
+â””â”€â”€ Implicit in ViewModel tests
 
 Desktop UI Layer - Phase 3 (MainWindowViewModel):
-├── Tier 1: 12 property & command tests ✅
-├── Tier 2: 20 integration tests ✅
-└── Tier 3: 10 end-to-end tests ✅
+â”œâ”€â”€ Tier 1: 12 property & command tests âœ…
+â”œâ”€â”€ Tier 2: 20 integration tests âœ…
+â””â”€â”€ Tier 3: 10 end-to-end tests âœ…
 Total: 42 tests
 
 Core Layer - Phase 4A (Duplicate Detection):
-├── DuplicateDetectionService  19 tests ✅
-│   ├── Tier 1: 10 unit tests (hashing, empty/single/multiple files)
-│   ├── Tier 2: 3 integration tests (progress, cancellation)
-│   └── Tier 3: 6 edge cases (inaccessible files, formatting)
-│
-├── MainWindowViewModelDuplicateTests  8 tests ✅
-│   ├── Tier 1: 4 command availability tests
-│   └── Tier 2: 4 integration tests
-│
+â”œâ”€â”€ DuplicateDetectionService  19 tests âœ…
+â”‚   â”œâ”€â”€ Tier 1: 10 unit tests (hashing, empty/single/multiple files)
+â”‚   â”œâ”€â”€ Tier 2: 3 integration tests (progress, cancellation)
+â”‚   â””â”€â”€ Tier 3: 6 edge cases (inaccessible files, formatting)
+â”‚
+â”œâ”€â”€ MainWindowViewModelDuplicateTests  8 tests âœ…
+â”‚   â”œâ”€â”€ Tier 1: 4 command availability tests
+â”‚   â””â”€â”€ Tier 2: 4 integration tests
+â”‚
 Total Phase 4A: 27 tests
 
 Core Layer - Phase 4B (File Statistics Service):
-├── FileAnalysisService  25 tests ✅
-│   ├── Tier 1: 14 unit tests (basic analysis, formatting, ranges)
-│   ├── Tier 2: 6 integration tests (breakdown by type, progress)
-│   └── Tier 3: 5 edge cases (cancellation, large collections)
-│
-├── MainWindowViewModelStatisticsTests  15 tests ✅
-│   ├── Tier 1: 5 property tests (initialization, binding)
-│   ├── Tier 2: 6 integration tests (analysis workflow)
-│   └── Tier 3: 4 state management tests
-│
+â”œâ”€â”€ FileAnalysisService  25 tests âœ…
+â”‚   â”œâ”€â”€ Tier 1: 14 unit tests (basic analysis, formatting, ranges)
+â”‚   â”œâ”€â”€ Tier 2: 6 integration tests (breakdown by type, progress)
+â”‚   â””â”€â”€ Tier 3: 5 edge cases (cancellation, large collections)
+â”‚
+â”œâ”€â”€ MainWindowViewModelStatisticsTests  15 tests âœ…
+â”‚   â”œâ”€â”€ Tier 1: 5 property tests (initialization, binding)
+â”‚   â”œâ”€â”€ Tier 2: 6 integration tests (analysis workflow)
+â”‚   â””â”€â”€ Tier 3: 4 state management tests
+â”‚
 Total Phase 4B: 40 tests
 
-Core Layer - Phase 4C (Search & Filter) - NEW ✅
-├── FilterService  25 tests ✅
-│   ├── Tier 1: 13 unit tests (no filter, name, size, extension, cloud, disk)
-│   ├── Tier 2: 7 integration tests (date ranges, multi-criteria, progress)
-│   └── Tier 3: 5 edge cases (cancellation, no matches, case-sensitivity)
-│
-├── MainWindowViewModelFilterTests  20 tests ✅
-│   ├── Tier 1: 9 property tests (initialization, binding, toggles)
-│   ├── Tier 2: 6 workflow tests (filter application, clearing, summary)
-│   └── Tier 3: 5 advanced scenarios (no results, parsing, null handling)
-│
+Core Layer - Phase 4C (Search & Filter) - NEW âœ…
+â”œâ”€â”€ FilterService  25 tests âœ…
+â”‚   â”œâ”€â”€ Tier 1: 13 unit tests (no filter, name, size, extension, cloud, disk)
+â”‚   â”œâ”€â”€ Tier 2: 7 integration tests (date ranges, multi-criteria, progress)
+â”‚   â””â”€â”€ Tier 3: 5 edge cases (cancellation, no matches, case-sensitivity)
+â”‚
+â”œâ”€â”€ MainWindowViewModelFilterTests  20 tests âœ…
+â”‚   â”œâ”€â”€ Tier 1: 9 property tests (initialization, binding, toggles)
+â”‚   â”œâ”€â”€ Tier 2: 6 workflow tests (filter application, clearing, summary)
+â”‚   â””â”€â”€ Tier 3: 5 advanced scenarios (no results, parsing, null handling)
+â”‚
 Total Phase 4C: 45 tests
 
-Grand Total: 165/165 Tests ✅
-│   ├── Tier 2: 3 tests (progress, cancellation)
-│   └── Tier 3: 1 test (statistics)
-└── FileOpenService             [Mocked, awaiting dedicated tests]
+Grand Total: 165/165 Tests âœ…
+â”‚   â”œâ”€â”€ Tier 2: 3 tests (progress, cancellation)
+â”‚   â””â”€â”€ Tier 3: 1 test (statistics)
+â””â”€â”€ FileOpenService             [Mocked, awaiting dedicated tests]
 
 Desktop Layer - Phase 3 (ViewModel Base):
-├── MainWindowViewModel         30 tests
-│   ├── Tier 1: 12 tests (properties, commands)
-│   ├── Tier 2:  5 tests (scan + database)
-│   └── Tier 3:  3 tests (E2E workflows)
-└── RelayCommand                 3 tests (nested in ViewModel tests)
+â”œâ”€â”€ MainWindowViewModel         30 tests
+â”‚   â”œâ”€â”€ Tier 1: 12 tests (properties, commands)
+â”‚   â”œâ”€â”€ Tier 2:  5 tests (scan + database)
+â”‚   â””â”€â”€ Tier 3:  3 tests (E2E workflows)
+â””â”€â”€ RelayCommand                 3 tests (nested in ViewModel tests)
 
 Desktop Layer - Phase 4A (Duplicate Features):
-└── MainWindowViewModelDuplicate 8 tests
-    ├── Tier 1: 4 tests (command availability, statistics)
-    └── Tier 2: 4 tests (detection integration)
+â””â”€â”€ MainWindowViewModelDuplicate 8 tests
+    â”œâ”€â”€ Tier 1: 4 tests (command availability, statistics)
+    â””â”€â”€ Tier 2: 4 tests (detection integration)
 
 Cloud Integration (Phase 2):
-└── Implicit in FileScanner tests (Cloud detection verified)
+â””â”€â”€ Implicit in FileScanner tests (Cloud detection verified)
 ```
 
 ---
 
-## 🧪 Test File Structure
+## ðŸ§ª Test File Structure
 
 ### Tier 1: Unit Tests (Fast, Mocked)
 **Location:** `FileVault.Tests/Services/[Feature]Tests.cs` or `FileVault.Tests/UI/[Feature]Tier1Tests`
@@ -260,7 +260,7 @@ public class [Feature]E2ETests : IAsyncLifetime
 
 ---
 
-## 📋 Test Naming Convention
+## ðŸ“‹ Test Naming Convention
 
 **Format:** `T##_{Subject}_{Condition}_{Expected}`
 
@@ -282,7 +282,7 @@ public class [Feature]E2ETests : IAsyncLifetime
 
 ---
 
-## 🔧 Test Utilities & Helpers
+## ðŸ”§ Test Utilities & Helpers
 
 ### Mock Setup Patterns
 
@@ -335,117 +335,117 @@ private List<FileEntry> CreateIdenticalFiles(int count, string content)
 
 ---
 
-## 🎯 Test Coverage by Feature
+## ðŸŽ¯ Test Coverage by Feature
 
-### Phase 1: Data Layer ✅ (23 tests)
+### Phase 1: Data Layer âœ… (23 tests)
 ```
 FileEntry Model:
-├── T01-T05: Repository CRUD operations
-├── T06-T09: Query operations (by ID, all, by path)
-└── T10-T12: Relationship handling
+â”œâ”€â”€ T01-T05: Repository CRUD operations
+â”œâ”€â”€ T06-T09: Query operations (by ID, all, by path)
+â””â”€â”€ T10-T12: Relationship handling
 
 ScanJob Model:
-├── T13-T17: Repository CRUD operations
-├── T18-T23: Query operations (status, latest, by path)
+â”œâ”€â”€ T13-T17: Repository CRUD operations
+â”œâ”€â”€ T18-T23: Query operations (status, latest, by path)
 ```
 
-### Phase 2: FileScanner Service ✅ (Tested in Phase 3)
+### Phase 2: FileScanner Service âœ… (Tested in Phase 3)
 ```
 Covered implicitly in:
-├── MainWindowViewModelTier2Tests (StartScanAsync)
-├── MainWindowViewModelTier3Tests (EndToEnd_ScanDirectory)
-└── DuplicateDetectionServiceTests (File access verification)
+â”œâ”€â”€ MainWindowViewModelTier2Tests (StartScanAsync)
+â”œâ”€â”€ MainWindowViewModelTier3Tests (EndToEnd_ScanDirectory)
+â””â”€â”€ DuplicateDetectionServiceTests (File access verification)
 
 Key Behaviors:
-├── Recursive directory traversal
-├── Cloud file detection (OneDrive, GoogleDrive)
-├── Progress reporting
-└── Cancellation token support
+â”œâ”€â”€ Recursive directory traversal
+â”œâ”€â”€ Cloud file detection (OneDrive, GoogleDrive)
+â”œâ”€â”€ Progress reporting
+â””â”€â”€ Cancellation token support
 ```
 
-### Phase 3: MainWindowViewModel ✅ (30 tests)
+### Phase 3: MainWindowViewModel âœ… (30 tests)
 ```
 Tier 1 - Unit Tests (12):
-├── T01-T04: Constructor validation & initialization
-├── T05-T10: Property binding notifications
-└── T11-T12: Command availability logic
+â”œâ”€â”€ T01-T04: Constructor validation & initialization
+â”œâ”€â”€ T05-T10: Property binding notifications
+â””â”€â”€ T11-T12: Command availability logic
 
 Tier 2 - Integration Tests (5):
-├── T13: StartScanAsync with valid files
-├── T14: Scan creates ScanJob record
-├── T15: OnScanProgress updates properties
-└── T16-T17: Error handling scenarios
+â”œâ”€â”€ T13: StartScanAsync with valid files
+â”œâ”€â”€ T14: Scan creates ScanJob record
+â”œâ”€â”€ T15: OnScanProgress updates properties
+â””â”€â”€ T16-T17: Error handling scenarios
 
 Tier 3 - E2E Tests (3):
-├── T18: EndToEnd_ScanDirectory
-├── T19: EndToEnd_MultipleSessions
-└── T20: EndToEnd_ProgressReporting
+â”œâ”€â”€ T18: EndToEnd_ScanDirectory
+â”œâ”€â”€ T19: EndToEnd_MultipleSessions
+â””â”€â”€ T20: EndToEnd_ProgressReporting
 ```
 
-### Phase 4A: Duplicate Detection ✅ (27 tests)
+### Phase 4A: Duplicate Detection âœ… (27 tests)
 
 **DuplicateDetectionService (19 tests):**
 ```
 Tier 1 - Core Algorithms (10):
-├── T01: Empty collection returns empty
-├── T02: Single file returns empty
-├── T03: Different sizes returns empty
-├── T04: Same size, different content returns empty
-├── T05: Two identical files returns duplicate
-├── T06: Three identical files returns single group
-├── T07: Multiple groups detected correctly
-├── T08: Inaccessible files skipped gracefully
-├── T09: Same file hashing produces same hash
-└── T10: Different files produce different hashes
+â”œâ”€â”€ T01: Empty collection returns empty
+â”œâ”€â”€ T02: Single file returns empty
+â”œâ”€â”€ T03: Different sizes returns empty
+â”œâ”€â”€ T04: Same size, different content returns empty
+â”œâ”€â”€ T05: Two identical files returns duplicate
+â”œâ”€â”€ T06: Three identical files returns single group
+â”œâ”€â”€ T07: Multiple groups detected correctly
+â”œâ”€â”€ T08: Inaccessible files skipped gracefully
+â”œâ”€â”€ T09: Same file hashing produces same hash
+â””â”€â”€ T10: Different files produce different hashes
 
 Tier 2 - Features (3):
-├── T11: Progress reported during detection
-├── T12: Cancellation token respected
-└── T13: Non-existent file throws exception
+â”œâ”€â”€ T11: Progress reported during detection
+â”œâ”€â”€ T12: Cancellation token respected
+â””â”€â”€ T13: Non-existent file throws exception
 
 Tier 3 - Statistics (3):
-├── T14: Empty groups return zero statistics
-├── T15: Valid groups calculate correct stats
-└── T16: Formatted wasted space displays correctly
+â”œâ”€â”€ T14: Empty groups return zero statistics
+â”œâ”€â”€ T15: Valid groups calculate correct stats
+â””â”€â”€ T16: Formatted wasted space displays correctly
 ```
 
 **MainWindowViewModelDuplicate (8 tests):**
 ```
 Tier 1 - Command Logic (4):
-├── T01: DetectDuplicatesCommand disabled with no files
-├── T02: DetectDuplicatesCommand enabled with files
-├── T03: TotalDuplicateGroups property updates
-└── T04: DuplicateGroups collection populated
+â”œâ”€â”€ T01: DetectDuplicatesCommand disabled with no files
+â”œâ”€â”€ T02: DetectDuplicatesCommand enabled with files
+â”œâ”€â”€ T03: TotalDuplicateGroups property updates
+â””â”€â”€ T04: DuplicateGroups collection populated
 
 Tier 2 - Integration (4):
-├── T05: Detection shows status message
-├── T06: Statistics displayed correctly
-├── T07: Advanced options toggle works
-└── T08: File open service integration
+â”œâ”€â”€ T05: Detection shows status message
+â”œâ”€â”€ T06: Statistics displayed correctly
+â”œâ”€â”€ T07: Advanced options toggle works
+â””â”€â”€ T08: File open service integration
 ```
 
 ---
 
-## 📈 Coverage Targets
+## ðŸ“ˆ Coverage Targets
 
 ### By Layer
 | Layer | Target | Current | Gap |
 |-------|--------|---------|-----|
-| Desktop (ViewModel) | 30+ tests | 38 | ✅ Exceeded |
-| Core (Services) | 20+ tests | 22 | ✅ Exceeded |
-| Data (Repositories) | 10+ tests | 22 | ✅ Exceeded |
-| **Total** | **60+ tests** | **81** | **✅ 35% Above Target** |
+| Desktop (ViewModel) | 30+ tests | 38 | âœ… Exceeded |
+| Core (Services) | 20+ tests | 22 | âœ… Exceeded |
+| Data (Repositories) | 10+ tests | 22 | âœ… Exceeded |
+| **Total** | **60+ tests** | **81** | **âœ… 35% Above Target** |
 
 ### By Tier
 | Tier | Purpose | Min Tests | Current |
 |------|---------|-----------|---------|
-| Tier 1 (Unit) | Fast validation | 30+ | 45+ ✅ |
-| Tier 2 (Integration) | Service interaction | 15+ | 20+ ✅ |
-| Tier 3 (E2E) | Complete workflows | 10+ | 15+ ✅ |
+| Tier 1 (Unit) | Fast validation | 30+ | 45+ âœ… |
+| Tier 2 (Integration) | Service interaction | 15+ | 20+ âœ… |
+| Tier 3 (E2E) | Complete workflows | 10+ | 15+ âœ… |
 
 ---
 
-## 🚀 Adding Tests for New Features
+## ðŸš€ Adding Tests for New Features
 
 ### Checklist for Each Feature
 
@@ -481,7 +481,7 @@ Tier 2 - Integration (4):
 
 ---
 
-## 🔍 Test Execution Commands
+## ðŸ” Test Execution Commands
 
 ```powershell
 # Run all tests
@@ -502,7 +502,7 @@ dotnet test /p:CollectCoverage=true /p:CoverageFormat=opencover
 
 ---
 
-## ✅ Quality Checklist (Before Committing Tests)
+## âœ… Quality Checklist (Before Committing Tests)
 
 - [ ] All tests pass: `dotnet test` shows 100%
 - [ ] Build clean: `dotnet build` shows 0 errors, 0 warnings
@@ -517,15 +517,16 @@ dotnet test /p:CollectCoverage=true /p:CoverageFormat=opencover
 
 ---
 
-## 📚 References
+## ðŸ“š References
 
-- **AI_Specification.md** — Architecture and design overview
-- **copilot-instructions.md** — Memory and performance rules
-- **AI_spec.md** — Code generation standards (deprecated, use AI_Specification.md)
+- **AI_Specification.md** â€” Architecture and design overview
+- **copilot-instructions.md** â€” Memory and performance rules
+- **AI_spec.md** â€” Code generation standards (deprecated, use AI_Specification.md)
 
 ---
 
 **Maintained By:** AI Assistant + Development Team  
 **Last Updated:** May 2025  
-**Status:** Current & Active ✅  
+**Status:** Current & Active âœ…  
 **Test Pass Rate:** 81/81 (100%)
+
