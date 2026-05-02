@@ -4,6 +4,52 @@ using Microsoft.Extensions.Logging;
 namespace FileVault.Core.Scanning;
 
 /// <summary>
+/// Helper class to manage parallel scan state (files/folders processed, progress reporting).
+/// Avoids ref parameter issues in async methods by encapsulating mutable state.
+/// </summary>
+internal class ParallelScanState
+{
+    private int _filesProcessedSinceLastReport = 0;
+    private DateTime _lastProgressReport = DateTime.UtcNow;
+    private readonly object _syncLock = new();
+
+    public void ReportProgress(
+        ParallelFileScannerOptions options,
+        ScanProgress scanProgress,
+        IProgress<ScanProgress>? progress,
+        DateTime startTime,
+        string currentPath,
+        long fileSize = 0)
+    {
+        lock (_syncLock)
+        {
+            scanProgress.FilesScanned++;
+            scanProgress.TotalBytes += fileSize;
+            scanProgress.CurrentPath = currentPath;
+            _filesProcessedSinceLastReport++;
+
+            var timeSinceLastReport = DateTime.UtcNow - _lastProgressReport;
+            if (_filesProcessedSinceLastReport >= options.ProgressReportBatchSize ||
+                timeSinceLastReport.TotalMilliseconds >= options.ProgressReportMinimumIntervalMs)
+            {
+                scanProgress.Elapsed = DateTime.UtcNow - startTime;
+                progress?.Report(scanProgress);
+                _filesProcessedSinceLastReport = 0;
+                _lastProgressReport = DateTime.UtcNow;
+            }
+        }
+    }
+
+    public void IncrementFoldersScanned()
+    {
+        lock (_syncLock)
+        {
+            // FoldersScanned tracking (if needed in future)
+        }
+    }
+}
+
+/// <summary>
 /// Service for scanning file systems recursively.
 /// Discovers files matching configured criteria and reports progress.
 /// </summary>
@@ -296,6 +342,264 @@ public class FileScanner : IFileScanner
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Scans a directory recursively using parallel processing for optimal performance.
+    /// Discovers files matching configured options with configurable parallelism.
+    /// </summary>
+    public async Task<List<FileEntry>> ScanAsyncParallel(
+        string rootPath,
+        ParallelFileScannerOptions? options = null,
+        IProgress<ScanProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        // Validate input
+        if (string.IsNullOrWhiteSpace(rootPath))
+            throw new ArgumentNullException(nameof(rootPath));
+
+        if (!Directory.Exists(rootPath))
+            throw new DirectoryNotFoundException($"Directory not found: {rootPath}");
+
+        options ??= new ParallelFileScannerOptions();
+
+        if (!options.ValidateParallel(out var errorMessage))
+            throw new ArgumentException($"Invalid parallel scanner options: {errorMessage}");
+
+        _isCancelled = false;
+
+        // Use concurrent collection for thread-safe result gathering
+        var results = new System.Collections.Concurrent.ConcurrentBag<FileEntry>();
+
+        var scanProgress = new ScanProgress
+        {
+            CurrentPath = rootPath,
+            Elapsed = TimeSpan.Zero
+        };
+
+        var startTime = DateTime.UtcNow;
+        var parallelState = new ParallelScanState();
+
+        using var cache = options.EnableDirectoryEnumerationCache 
+            ? new DirectoryEnumerationCache() 
+            : null;
+
+        try
+        {
+            _logger?.LogInformation($"Starting parallel scan: {rootPath} (MaxDegreeOfParallelism: {options.MaxDegreeOfParallelism})");
+
+            // Recursively scan directories with parallelization
+            await ScanDirectoryAsyncParallel(
+                rootPath, 
+                results, 
+                options, 
+                progress, 
+                scanProgress, 
+                startTime, 
+                0, 
+                cache,
+                parallelState,
+                cancellationToken);
+
+            scanProgress.IsComplete = true;
+            scanProgress.Elapsed = DateTime.UtcNow - startTime;
+            progress?.Report(scanProgress);
+
+            var resultList = results.ToList();
+            _logger?.LogInformation($"Parallel scan completed: {resultList.Count} files found in {scanProgress.Elapsed.TotalSeconds:F2}s");
+
+            return resultList;
+        }
+        catch (OperationCanceledException)
+        {
+            _logger?.LogWarning("Parallel scan cancelled by user");
+            scanProgress.ErrorMessage = "Scan was cancelled";
+            progress?.Report(scanProgress);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError($"Error during parallel scan: {ex.Message}", ex);
+            scanProgress.ErrorMessage = $"Scan failed: {ex.Message}";
+            progress?.Report(scanProgress);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Recursively scans a directory and its subdirectories in parallel.
+    /// </summary>
+    private async Task ScanDirectoryAsyncParallel(
+        string directoryPath,
+        System.Collections.Concurrent.ConcurrentBag<FileEntry> results,
+        ParallelFileScannerOptions options,
+        IProgress<ScanProgress>? progress,
+        ScanProgress scanProgress,
+        DateTime startTime,
+        int depth,
+        DirectoryEnumerationCache? cache,
+        ParallelScanState parallelState,
+        CancellationToken cancellationToken)
+    {
+        // Check cancellation
+        if (cancellationToken.IsCancellationRequested || _isCancelled)
+            throw new OperationCanceledException();
+
+        // Check depth limit
+        if (options.MaxDepth > 0 && depth >= options.MaxDepth)
+            return;
+
+        try
+        {
+            // Get files in current directory (using cache if enabled)
+            var files = cache?.GetFiles(directoryPath, options.DirectoryEnumerationCacheTTLSeconds) 
+                ?? Directory.GetFiles(directoryPath);
+
+            // Process files sequentially within directory (file enumeration is already fast)
+            foreach (var filePath in files)
+            {
+                if (cancellationToken.IsCancellationRequested || _isCancelled)
+                    throw new OperationCanceledException();
+
+                try
+                {
+                    var fileInfo = new FileInfo(filePath);
+
+                    // Apply filters
+                    if (!ShouldIncludeFile(fileInfo, options))
+                        continue;
+
+                    // Create file entry
+                    var entry = new FileEntry
+                    {
+                        FileName = fileInfo.Name,
+                        FullPath = fileInfo.FullName,
+                        DirectoryPath = fileInfo.DirectoryName ?? string.Empty,
+                        FileType = fileInfo.Extension,
+                        SizeBytes = fileInfo.Length,
+                        LastModified = fileInfo.LastWriteTimeUtc,
+                        DiscoveredAt = DateTime.UtcNow,
+                        IsOnDisk = true,
+                        IsCloudFile = options.DetectCloudFiles && IsCloudFile(fileInfo)
+                    };
+
+                    results.Add(entry);
+
+                    // Batch progress reporting
+                    parallelState.ReportProgress(options, scanProgress, progress, startTime, directoryPath, fileInfo.Length);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    _logger?.LogWarning($"Access denied to file {filePath}: {ex.Message}");
+                }
+                catch (IOException ex)
+                {
+                    _logger?.LogWarning($"Error reading file {filePath}: {ex.Message}");
+                }
+            }
+
+            // Recursively scan subdirectories with parallelization
+            if (options.IsRecursive && options.EnableParallelEnumeration)
+            {
+                var directories = cache?.GetDirectories(directoryPath, options.DirectoryEnumerationCacheTTLSeconds)
+                    ?? Directory.GetDirectories(directoryPath);
+
+                var subdirectoriesToScan = directories
+                    .Where(subDir =>
+                    {
+                        // Check if should exclude this folder
+                        var dirName = Path.GetFileName(subDir);
+                        if (options.ExcludeFolders.Contains(dirName))
+                        {
+                            _logger?.LogDebug($"Skipping excluded folder: {subDir}");
+                            return false;
+                        }
+
+                        // Check for symbolic link if configured
+                        if (!options.FollowSymbolicLinks && IsSymbolicLink(subDir))
+                        {
+                            _logger?.LogDebug($"Skipping symbolic link: {subDir}");
+                            return false;
+                        }
+
+                        return true;
+                    })
+                    .ToList();
+
+                // Parallel foreach with configurable degree of parallelism
+                var parallelOptions = new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
+                    CancellationToken = cancellationToken
+                };
+
+                await Parallel.ForEachAsync(subdirectoriesToScan, parallelOptions, async (subDir, ct) =>
+                {
+                    if (ct.IsCancellationRequested || _isCancelled)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        return;
+                    }
+
+                    parallelState.IncrementFoldersScanned();
+
+                    await ScanDirectoryAsyncParallel(
+                        subDir,
+                        results,
+                        options,
+                        progress,
+                        scanProgress,
+                        startTime,
+                        depth + 1,
+                        cache,
+                        parallelState,
+                        ct);
+                });
+            }
+            else if (options.IsRecursive)
+            {
+                // Fallback to sequential processing if parallel enumeration is disabled
+                var directories = cache?.GetDirectories(directoryPath, options.DirectoryEnumerationCacheTTLSeconds)
+                    ?? Directory.GetDirectories(directoryPath);
+
+                foreach (var subDir in directories)
+                {
+                    if (cancellationToken.IsCancellationRequested || _isCancelled)
+                        throw new OperationCanceledException();
+
+                    var dirName = Path.GetFileName(subDir);
+                    if (options.ExcludeFolders.Contains(dirName))
+                    {
+                        _logger?.LogDebug($"Skipping excluded folder: {subDir}");
+                        continue;
+                    }
+
+                    if (!options.FollowSymbolicLinks && IsSymbolicLink(subDir))
+                    {
+                        _logger?.LogDebug($"Skipping symbolic link: {subDir}");
+                        continue;
+                    }
+
+                    parallelState.IncrementFoldersScanned();
+
+                    await ScanDirectoryAsyncParallel(
+                        subDir,
+                        results,
+                        options,
+                        progress,
+                        scanProgress,
+                        startTime,
+                        depth + 1,
+                        cache,
+                        parallelState,
+                        cancellationToken);
+                }
+            }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger?.LogWarning($"Access denied to directory {directoryPath}: {ex.Message}");
+        }
     }
 
     /// <summary>
