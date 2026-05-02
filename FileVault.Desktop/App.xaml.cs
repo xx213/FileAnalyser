@@ -46,6 +46,7 @@ public partial class App : Application
         services.AddScoped<IFileScanner, FileScanner>();
         services.AddScoped<IDuplicateDetectionService, DuplicateDetectionService>();
         services.AddScoped<IFileOpenService, FileOpenService>();
+        services.AddScoped<IFileAnalysisService, FileAnalysisService>();
 
         // Register ViewModels
         services.AddScoped<MainWindowViewModel>();

@@ -21,6 +21,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private readonly IScanJobRepository _scanJobRepository;
     private readonly IDuplicateDetectionService _duplicateDetectionService;
     private readonly IFileOpenService _fileOpenService;
+    private readonly IFileAnalysisService _fileAnalysisService;
 
     private string _folderPath = string.Empty;
     private string _statusMessage = "Ready to scan";
@@ -31,7 +32,12 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private int _totalDuplicateGroups = 0;
     private long _totalWastedSpaceBytes = 0;
     private bool _showAdvancedDuplicateOptions = false;
+    private bool _showAdvancedStatistics = false;
     private DuplicateDetectionOptions _duplicateDetectionOptions = new();
+    private FileStatistics _fileStatistics = new();
+    private Dictionary<string, FileTypeStatistics> _fileTypeStatistics = new();
+    private Dictionary<string, SizeRangeStatistics> _sizeRangeStatistics = new();
+    private ObservableCollection<FileEntry> _largestFiles = new();
 
     /// <summary>
     /// Gets or sets the selected folder path for scanning.
@@ -229,6 +235,91 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets or sets whether to show advanced statistics.
+    /// </summary>
+    public bool ShowAdvancedStatistics
+    {
+        get => _showAdvancedStatistics;
+        set
+        {
+            if (_showAdvancedStatistics != value)
+            {
+                _showAdvancedStatistics = value;
+                OnPropertyChanged(nameof(ShowAdvancedStatistics));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the overall file statistics from the last analysis.
+    /// </summary>
+    public FileStatistics FileStatistics
+    {
+        get => _fileStatistics;
+        private set
+        {
+            if (_fileStatistics != value)
+            {
+                _fileStatistics = value;
+                OnPropertyChanged(nameof(FileStatistics));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets file statistics broken down by type.
+    /// </summary>
+    public Dictionary<string, FileTypeStatistics> FileTypeStatistics
+    {
+        get => _fileTypeStatistics;
+        private set
+        {
+            if (_fileTypeStatistics != value)
+            {
+                _fileTypeStatistics = value;
+                OnPropertyChanged(nameof(FileTypeStatistics));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets file statistics by size range.
+    /// </summary>
+    public Dictionary<string, SizeRangeStatistics> SizeRangeStatistics
+    {
+        get => _sizeRangeStatistics;
+        private set
+        {
+            if (_sizeRangeStatistics != value)
+            {
+                _sizeRangeStatistics = value;
+                OnPropertyChanged(nameof(SizeRangeStatistics));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the largest files found in the scan.
+    /// </summary>
+    public ObservableCollection<FileEntry> LargestFiles
+    {
+        get => _largestFiles;
+        private set
+        {
+            if (_largestFiles != value)
+            {
+                _largestFiles = value;
+                OnPropertyChanged(nameof(LargestFiles));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the command to toggle advanced statistics display.
+    /// </summary>
+    public ICommand ToggleAdvancedStatisticsCommand { get; }
+
+    /// <summary>
     /// Gets the command to toggle advanced duplicate options.
     /// </summary>
     public ICommand ToggleAdvancedOptionsCommand { get; }
@@ -263,19 +354,22 @@ public class MainWindowViewModel : INotifyPropertyChanged
         IFileEntryRepository fileEntryRepository,
         IScanJobRepository scanJobRepository,
         IDuplicateDetectionService duplicateDetectionService,
-        IFileOpenService fileOpenService)
+        IFileOpenService fileOpenService,
+        IFileAnalysisService fileAnalysisService)
     {
         _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
         _fileEntryRepository = fileEntryRepository ?? throw new ArgumentNullException(nameof(fileEntryRepository));
         _scanJobRepository = scanJobRepository ?? throw new ArgumentNullException(nameof(scanJobRepository));
         _duplicateDetectionService = duplicateDetectionService ?? throw new ArgumentNullException(nameof(duplicateDetectionService));
         _fileOpenService = fileOpenService ?? throw new ArgumentNullException(nameof(fileOpenService));
+        _fileAnalysisService = fileAnalysisService ?? throw new ArgumentNullException(nameof(fileAnalysisService));
 
         SelectFolderCommand = new RelayCommand(SelectFolder);
         StartScanCommand = new RelayCommand(async () => await StartScanAsync(), CanStartScan);
         CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
         DetectDuplicatesCommand = new RelayCommand(async () => await DetectDuplicatesAsync(), () => FileResults.Count > 0 && !IsScanning);
         ToggleAdvancedOptionsCommand = new RelayCommand(() => ShowAdvancedDuplicateOptions = !ShowAdvancedDuplicateOptions);
+        ToggleAdvancedStatisticsCommand = new RelayCommand(() => ShowAdvancedStatistics = !ShowAdvancedStatistics);
     }
 
     /// <summary>
@@ -449,6 +543,70 @@ public class MainWindowViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             StatusMessage = $"Error detecting duplicates: {ex.Message}";
+            ScanProgress = 0;
+        }
+    }
+
+    /// <summary>
+    /// Analyzes file statistics for the current file results.
+    /// </summary>
+    public async Task AnalyzeStatisticsAsync(IEnumerable<FileEntry>? files = null, CancellationToken cancellationToken = default)
+    {
+        var filesToAnalyze = files?.ToList() ?? FileResults.ToList();
+
+        if (filesToAnalyze.Count == 0)
+        {
+            StatusMessage = "No files to analyze";
+            return;
+        }
+
+        try
+        {
+            StatusMessage = "Analyzing file statistics...";
+
+            var progress = new Progress<int>(p =>
+            {
+                ScanProgress = p;
+                StatusMessage = $"Analyzing statistics... {p}%";
+            });
+
+            // Run main analysis
+            var statistics = await _fileAnalysisService.AnalyzeFilesAsync(
+                filesToAnalyze,
+                progress,
+                cancellationToken);
+
+            FileStatistics = statistics;
+
+            // Get type statistics
+            var typeStats = await _fileAnalysisService.GetStatisticsByTypeAsync(
+                filesToAnalyze,
+                cancellationToken);
+            FileTypeStatistics = typeStats;
+
+            // Get size ranges
+            var sizeRanges = _fileAnalysisService.GetSizeRanges(filesToAnalyze);
+            SizeRangeStatistics = sizeRanges;
+
+            // Get largest files
+            var largest = _fileAnalysisService.GetLargestFiles(filesToAnalyze, 10);
+            LargestFiles.Clear();
+            foreach (var file in largest)
+            {
+                LargestFiles.Add(file);
+            }
+
+            StatusMessage = $"Analysis complete: {statistics.TotalFileCount} files, {statistics.FormattedTotalBytes} total";
+            ScanProgress = 100;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Analysis cancelled";
+            ScanProgress = 0;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error analyzing statistics: {ex.Message}";
             ScanProgress = 0;
         }
     }

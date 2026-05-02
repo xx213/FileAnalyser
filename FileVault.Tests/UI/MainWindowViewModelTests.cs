@@ -31,12 +31,14 @@ public class MainWindowViewModelTier1Tests
     {
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
+        var mockFileAnalysisService = new Mock<IFileAnalysisService>();
         return new MainWindowViewModel(
             _mockFileScanner.Object,
             _mockFileEntryRepository.Object,
             _mockScanJobRepository.Object,
             mockDuplicateService.Object,
-            mockFileOpenService.Object);
+            mockFileOpenService.Object,
+            mockFileAnalysisService.Object);
     }
 
     #region Initialization Tests
@@ -63,8 +65,9 @@ public class MainWindowViewModelTier1Tests
         // Act & Assert
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
+        var mockFileAnalysisService = new Mock<IFileAnalysisService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object));
+            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object));
     }
 
     [Fact]
@@ -73,8 +76,9 @@ public class MainWindowViewModelTier1Tests
         // Act & Assert
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
+        var mockFileAnalysisService = new Mock<IFileAnalysisService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object));
+            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object));
     }
 
     [Fact]
@@ -83,8 +87,9 @@ public class MainWindowViewModelTier1Tests
         // Act & Assert
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
+        var mockFileAnalysisService = new Mock<IFileAnalysisService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object));
+            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object));
     }
 
     #endregion
@@ -425,12 +430,14 @@ public class MainWindowViewModelTier2Tests : IAsyncLifetime
     {
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
+        var mockFileAnalysisService = new Mock<IFileAnalysisService>();
         return new MainWindowViewModel(
             _mockFileScanner.Object,
             _fileEntryRepository!,
             _scanJobRepository!,
             mockDuplicateService.Object,
-            mockFileOpenService.Object);
+            mockFileOpenService.Object,
+            mockFileAnalysisService.Object);
     }
 
     [Fact]
@@ -614,12 +621,14 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
     {
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
+        var mockFileAnalysisService = new Mock<IFileAnalysisService>();
         return new MainWindowViewModel(
             _realFileScanner!,
             _fileEntryRepository!,
             _scanJobRepository!,
             mockDuplicateService.Object,
-            mockFileOpenService.Object);
+            mockFileOpenService.Object,
+            mockFileAnalysisService.Object);
     }
 
     [Fact]

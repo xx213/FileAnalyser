@@ -18,6 +18,7 @@ public class MainWindowViewModelDuplicateTests
     private readonly Mock<IScanJobRepository> _scanJobRepository;
     private readonly Mock<IDuplicateDetectionService> _duplicateService;
     private readonly Mock<IFileOpenService> _fileOpenService;
+    private readonly Mock<IFileAnalysisService> _fileAnalysisService;
     private readonly MainWindowViewModel _viewModel;
 
     public MainWindowViewModelDuplicateTests()
@@ -27,13 +28,15 @@ public class MainWindowViewModelDuplicateTests
         _scanJobRepository = new Mock<IScanJobRepository>();
         _duplicateService = new Mock<IDuplicateDetectionService>();
         _fileOpenService = new Mock<IFileOpenService>();
+        _fileAnalysisService = new Mock<IFileAnalysisService>();
 
         _viewModel = new MainWindowViewModel(
             _fileScanner.Object,
             _fileEntryRepository.Object,
             _scanJobRepository.Object,
             _duplicateService.Object,
-            _fileOpenService.Object);
+            _fileOpenService.Object,
+            _fileAnalysisService.Object);
     }
 
     /// <summary>

@@ -907,12 +907,32 @@ public partial class App : Application
 
 ## §19. Reference: Documentation Files
 
-**Read these before starting:**
+**CRITICAL - READ BEFORE EVERY SESSION:**
+- `AI_spec.md` — **AI Development Specification** (MANDATORY for code generation)
+  - 4-Layer architecture principles
+  - 3-Tier testing strategy (Unit/Integration/E2E)
+  - Code generation rules & conventions
+  - Feature implementation checklist
+  - Quality gates before commit
+
+- `testing.md` — **Testing Guide** (Companion to AI_spec.md)
+  - Detailed testing patterns
+  - Mock vs. Real scenarios
+  - Test structure templates
+  - Coverage requirements
+
+**REFERENCE DOCS:**
 - `docs/README.md` — Navigation & entry point
 - `docs/PROJECT_FRAMEWORK_PLAN.md` — Architecture & design
 - `docs/IMPLEMENTATION_ROADMAP.md` — Sprint planning & tasks
 - `docs/QUICK_REFERENCE.md` — Developer handbook
 - `docs/TECHNICAL_ARCHITECTURE.md` — Patterns & decisions
+
+**WORKFLOW:**
+1. Read `copilot-instructions.md` (this file) for memory/performance rules
+2. Read `AI_spec.md` for code generation standards
+3. Read `testing.md` for test implementation details
+4. Read project docs for domain knowledge
 
 ---
 
