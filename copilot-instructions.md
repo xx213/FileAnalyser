@@ -697,23 +697,114 @@ public FileVaultContext : DbContext
     public DbSet<ScanJob> ScanJobs { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
-    {
-        if (!options.IsConfigured)
-        {
-            options.UseSqlite("Data Source=FileVault.db");
-        }
-    }
+         {
+             if (!options.IsConfigured)
+             {
+                 options.UseSqlite("Data Source=FileVault.db");
+             }
+         }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        // Relationships MUST be configured here
-        modelBuilder.Entity<FileEntry>()
-            .HasOne(x => x.ScanJob)
-            .WithMany(x => x.FileEntries)
-            .HasForeignKey(x => x.ScanJobId)
-            .OnDelete(DeleteBehavior.Cascade);
-    }
-}
+         protected override void OnModelCreating(ModelBuilder modelBuilder)
+         {
+             // Relationships MUST be configured here
+             modelBuilder.Entity<FileEntry>()
+                 .HasOne(x => x.ScanJob)
+                 .WithMany(x => x.FileEntries)
+                 .HasForeignKey(x => x.ScanJobId)
+                 .OnDelete(DeleteBehavior.Cascade);
+         }
+     }
+
+    ---
+
+    ## §9. Git Commit Commands in PowerShell (CRITICAL RULE)
+
+    ### Problem: PowerShell Interprets Dashes as Operators
+
+    PowerShell treats `-` as a unary operator in certain contexts, causing parse errors when git commit messages contain bullet points or dashes:
+
+    ```
+    ❌ WRONG — PowerShell Parse Error:
+    git commit -m "Subject
+    - First point
+    - Second point"
+    → Error: Missing expression after unary operator '-'
+    ```
+
+    ### Solution: Use Multiple `-m` Flags
+
+    Each `-m` flag represents a separate paragraph. Avoid leading dashes:
+
+    ```
+    ✅ CORRECT:
+    git commit -m "Subject line" -m "Body paragraph 1" -m "Body paragraph 2"
+    ```
+
+    ### When You MUST Include Bullet Points
+
+    **Option 1: Use numbered lists (RECOMMENDED)**
+    ```
+    git commit -m "Subject" -m "1. First point" -m "2. Second point"
+    ```
+
+    **Option 2: Use `@"..."@` here-string (for multiline)**
+    ```
+    $msg = @"
+    Subject
+
+    First paragraph
+    - Point one
+    - Point two
+    "@
+    git commit -m $msg
+    ```
+
+    **Option 3: Use run_command_in_terminal with semicolons**
+    ```
+    git commit -m "Title"; git commit --amend -m "Body with points"
+    ```
+
+    ### Rule for This Codebase
+
+    **NEVER nest dashes or special characters in multi-line PowerShell git commands.**
+
+    **ALWAYS:**
+    1. Use first `-m` for title (no special chars)
+    2. Use subsequent `-m` flags for paragraphs
+    3. Replace bullet points with numbers or text
+    4. Replace dashes: Use "Changes:" instead of "- Changes:"
+
+    ### Examples
+
+    **✅ GOOD**
+    ```powershell
+    git commit -m "feat(Phase5-Week1): Parallel scanning complete" `
+      -m "Implemented ParallelFileScannerOptions, DirectoryEnumerationCache, and ScanAsyncParallel" `
+      -m "25 new tests created covering Tier 1 unit tests, Tier 2 integration tests, and Tier 3 stress tests" `
+      -m "All 190 tests passing with 0 build errors"
+    ```
+
+    **❌ WRONG**
+    ```powershell
+    git commit -m "feat: Work complete
+
+    - First item
+    - Second item
+    - Third item"
+    ```
+
+    ### Debug Tip
+
+    If you encounter this error:
+    ```
+    Missing expression after unary operator '-'
+    ```
+
+    **Solution:**
+    - Check the commit message for leading dashes
+    - Move content to separate `-m` flags
+    - Use `git log --oneline` to verify the commit went through
+
 ```
 
 ---
