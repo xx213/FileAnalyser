@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows.Input;
 using FileVault.Core.Scanning;
+using FileVault.Core.Services;
 using FileVault.Data.Models;
 using FileVault.Data.Repositories;
 
@@ -18,6 +19,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private readonly IFileScanner _fileScanner;
     private readonly IFileEntryRepository _fileEntryRepository;
     private readonly IScanJobRepository _scanJobRepository;
+    private readonly IDuplicateDetectionService _duplicateDetectionService;
+    private readonly IFileOpenService _fileOpenService;
 
     private string _folderPath = string.Empty;
     private string _statusMessage = "Ready to scan";
@@ -25,6 +28,10 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private bool _isScanning = false;
     private int _totalFilesFound = 0;
     private long _totalBytesScanned = 0;
+    private int _totalDuplicateGroups = 0;
+    private long _totalWastedSpaceBytes = 0;
+    private bool _showAdvancedDuplicateOptions = false;
+    private DuplicateDetectionOptions _duplicateDetectionOptions = new();
 
     /// <summary>
     /// Gets or sets the selected folder path for scanning.
@@ -131,6 +138,102 @@ public class MainWindowViewModel : INotifyPropertyChanged
     public ObservableCollection<FileEntry> FileResults { get; } = new();
 
     /// <summary>
+    /// Gets the collection of detected duplicate groups.
+    /// </summary>
+    public ObservableCollection<DuplicateGroup> DuplicateGroups { get; } = new();
+
+    /// <summary>
+    /// Gets the total number of duplicate groups found.
+    /// </summary>
+    public int TotalDuplicateGroups
+    {
+        get => _totalDuplicateGroups;
+        private set
+        {
+            if (_totalDuplicateGroups != value)
+            {
+                _totalDuplicateGroups = value;
+                OnPropertyChanged(nameof(TotalDuplicateGroups));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the total space wasted by duplicates (in bytes).
+    /// </summary>
+    public long TotalWastedSpaceBytes
+    {
+        get => _totalWastedSpaceBytes;
+        private set
+        {
+            if (_totalWastedSpaceBytes != value)
+            {
+                _totalWastedSpaceBytes = value;
+                OnPropertyChanged(nameof(TotalWastedSpaceBytes));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the human-readable formatted wasted space.
+    /// </summary>
+    public string FormattedWastedSpace
+    {
+        get
+        {
+            const long kb = 1024;
+            const long mb = kb * 1024;
+            const long gb = mb * 1024;
+
+            if (TotalWastedSpaceBytes >= gb)
+                return $"{TotalWastedSpaceBytes / (double)gb:F2} GB";
+            if (TotalWastedSpaceBytes >= mb)
+                return $"{TotalWastedSpaceBytes / (double)mb:F2} MB";
+            if (TotalWastedSpaceBytes >= kb)
+                return $"{TotalWastedSpaceBytes / (double)kb:F2} KB";
+
+            return $"{TotalWastedSpaceBytes} Bytes";
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets whether to show advanced duplicate detection options.
+    /// </summary>
+    public bool ShowAdvancedDuplicateOptions
+    {
+        get => _showAdvancedDuplicateOptions;
+        set
+        {
+            if (_showAdvancedDuplicateOptions != value)
+            {
+                _showAdvancedDuplicateOptions = value;
+                OnPropertyChanged(nameof(ShowAdvancedDuplicateOptions));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the duplicate detection options.
+    /// </summary>
+    public DuplicateDetectionOptions DuplicateDetectionOptions
+    {
+        get => _duplicateDetectionOptions;
+        set
+        {
+            if (_duplicateDetectionOptions != value)
+            {
+                _duplicateDetectionOptions = value;
+                OnPropertyChanged(nameof(DuplicateDetectionOptions));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the command to toggle advanced duplicate options.
+    /// </summary>
+    public ICommand ToggleAdvancedOptionsCommand { get; }
+
+    /// <summary>
     /// Gets the command to select a folder.
     /// </summary>
     public ICommand SelectFolderCommand { get; }
@@ -145,6 +248,11 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public ICommand CancelScanCommand { get; }
 
+    /// <summary>
+    /// Gets the command to detect duplicates in current results.
+    /// </summary>
+    public ICommand DetectDuplicatesCommand { get; }
+
     private CancellationTokenSource? _scanCancellationTokenSource;
 
     /// <summary>
@@ -153,15 +261,21 @@ public class MainWindowViewModel : INotifyPropertyChanged
     public MainWindowViewModel(
         IFileScanner fileScanner,
         IFileEntryRepository fileEntryRepository,
-        IScanJobRepository scanJobRepository)
+        IScanJobRepository scanJobRepository,
+        IDuplicateDetectionService duplicateDetectionService,
+        IFileOpenService fileOpenService)
     {
         _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
         _fileEntryRepository = fileEntryRepository ?? throw new ArgumentNullException(nameof(fileEntryRepository));
         _scanJobRepository = scanJobRepository ?? throw new ArgumentNullException(nameof(scanJobRepository));
+        _duplicateDetectionService = duplicateDetectionService ?? throw new ArgumentNullException(nameof(duplicateDetectionService));
+        _fileOpenService = fileOpenService ?? throw new ArgumentNullException(nameof(fileOpenService));
 
         SelectFolderCommand = new RelayCommand(SelectFolder);
         StartScanCommand = new RelayCommand(async () => await StartScanAsync(), CanStartScan);
         CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
+        DetectDuplicatesCommand = new RelayCommand(async () => await DetectDuplicatesAsync(), () => FileResults.Count > 0 && !IsScanning);
+        ToggleAdvancedOptionsCommand = new RelayCommand(() => ShowAdvancedDuplicateOptions = !ShowAdvancedDuplicateOptions);
     }
 
     /// <summary>
@@ -292,6 +406,54 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Detects duplicate files in the current file results.
+    /// </summary>
+    private async Task DetectDuplicatesAsync()
+    {
+        if (FileResults.Count == 0)
+        {
+            StatusMessage = "No files to analyze for duplicates";
+            return;
+        }
+
+        try
+        {
+            StatusMessage = "Detecting duplicates...";
+            DuplicateGroups.Clear();
+            TotalDuplicateGroups = 0;
+            TotalWastedSpaceBytes = 0;
+
+            var progress = new Progress<int>(p =>
+            {
+                ScanProgress = p;
+                StatusMessage = $"Detecting duplicates... {p}%";
+            });
+
+            var duplicates = await _duplicateDetectionService.DetectDuplicatesAsync(
+                FileResults.ToList(),
+                DuplicateDetectionOptions,
+                progress);
+
+            foreach (var group in duplicates)
+            {
+                DuplicateGroups.Add(group);
+            }
+
+            TotalDuplicateGroups = duplicates.Count;
+            TotalWastedSpaceBytes = duplicates.Sum(g => g.WastedSpaceBytes);
+
+            var stats = _duplicateDetectionService.GetDuplicateStatistics(duplicates);
+            StatusMessage = $"Found {stats.TotalDuplicateGroups} duplicate groups, wasting {stats.FormattedWastedSpace}";
+            ScanProgress = 100;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error detecting duplicates: {ex.Message}";
+            ScanProgress = 0;
+        }
+    }
+
+    /// <summary>
     /// Raises the PropertyChanged event for data binding.
     /// </summary>
     protected void OnPropertyChanged(string propertyName)
@@ -303,6 +465,58 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// Occurs when a property value changes.
     /// </summary>
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    /// Opens a file with its default associated application.
+    /// </summary>
+    public void OpenFile(string filePath)
+    {
+        try
+        {
+            _fileOpenService.OpenFile(filePath);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Cannot open file: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Opens the containing folder of a file in Explorer.
+    /// </summary>
+    public void OpenFileFolder(string filePath)
+    {
+        try
+        {
+            _fileOpenService.OpenContainingFolder(filePath);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Cannot open folder: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Gets a command that opens a specific file.
+    /// </summary>
+    public RelayCommand GetOpenFileCommand(string filePath)
+    {
+        return new RelayCommand(
+            () => OpenFile(filePath),
+            () => _fileOpenService.CanOpenFile(filePath)
+        );
+    }
+
+    /// <summary>
+    /// Gets a command that opens the folder containing a file.
+    /// </summary>
+    public RelayCommand GetOpenFolderCommand(string filePath)
+    {
+        return new RelayCommand(
+            () => OpenFileFolder(filePath),
+            () => _fileOpenService.CanOpenFile(filePath)
+        );
+    }
 }
 
 /// <summary>

@@ -1,4 +1,5 @@
 using FileVault.Core.Scanning;
+using FileVault.Core.Services;
 using FileVault.Data.Context;
 using FileVault.Data.Models;
 using FileVault.Data.Repositories;
@@ -28,10 +29,14 @@ public class MainWindowViewModelTier1Tests
 
     private MainWindowViewModel CreateViewModel()
     {
+        var mockDuplicateService = new Mock<IDuplicateDetectionService>();
+        var mockFileOpenService = new Mock<IFileOpenService>();
         return new MainWindowViewModel(
             _mockFileScanner.Object,
             _mockFileEntryRepository.Object,
-            _mockScanJobRepository.Object);
+            _mockScanJobRepository.Object,
+            mockDuplicateService.Object,
+            mockFileOpenService.Object);
     }
 
     #region Initialization Tests
@@ -56,24 +61,30 @@ public class MainWindowViewModelTier1Tests
     public void Constructor_WithNullFileScanner_ThrowsArgumentNullException()
     {
         // Act & Assert
+        var mockDuplicateService = new Mock<IDuplicateDetectionService>();
+        var mockFileOpenService = new Mock<IFileOpenService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object));
+            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object));
     }
 
     [Fact]
     public void Constructor_WithNullFileEntryRepository_ThrowsArgumentNullException()
     {
         // Act & Assert
+        var mockDuplicateService = new Mock<IDuplicateDetectionService>();
+        var mockFileOpenService = new Mock<IFileOpenService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object));
+            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object));
     }
 
     [Fact]
     public void Constructor_WithNullScanJobRepository_ThrowsArgumentNullException()
     {
         // Act & Assert
+        var mockDuplicateService = new Mock<IDuplicateDetectionService>();
+        var mockFileOpenService = new Mock<IFileOpenService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!));
+            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object));
     }
 
     #endregion
@@ -412,10 +423,14 @@ public class MainWindowViewModelTier2Tests : IAsyncLifetime
 
     private MainWindowViewModel CreateViewModel()
     {
+        var mockDuplicateService = new Mock<IDuplicateDetectionService>();
+        var mockFileOpenService = new Mock<IFileOpenService>();
         return new MainWindowViewModel(
             _mockFileScanner.Object,
             _fileEntryRepository!,
-            _scanJobRepository!);
+            _scanJobRepository!,
+            mockDuplicateService.Object,
+            mockFileOpenService.Object);
     }
 
     [Fact]
@@ -597,10 +612,14 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
 
     private MainWindowViewModel CreateViewModel()
     {
+        var mockDuplicateService = new Mock<IDuplicateDetectionService>();
+        var mockFileOpenService = new Mock<IFileOpenService>();
         return new MainWindowViewModel(
             _realFileScanner!,
             _fileEntryRepository!,
-            _scanJobRepository!);
+            _scanJobRepository!,
+            mockDuplicateService.Object,
+            mockFileOpenService.Object);
     }
 
     [Fact]

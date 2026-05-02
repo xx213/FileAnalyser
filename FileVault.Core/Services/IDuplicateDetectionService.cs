@@ -1,0 +1,107 @@
+using FileVault.Data.Models;
+
+namespace FileVault.Core.Services;
+
+/// <summary>
+/// Service for detecting duplicate files based on content hash and file properties.
+/// Uses MD5 hashing for efficient duplicate detection.
+/// </summary>
+public interface IDuplicateDetectionService
+{
+    /// <summary>
+    /// Detects duplicate files in the provided collection.
+    /// Duplicates are identified by file size and content hash.
+    /// </summary>
+    /// <param name="files">Collection of files to analyze for duplicates.</param>
+    /// <param name="options">Detection options (null = use defaults).</param>
+    /// <param name="progress">Progress callback for real-time updates (optional).</param>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    /// <returns>A list of duplicate groups, each containing files with identical content.</returns>
+    Task<List<DuplicateGroup>> DetectDuplicatesAsync(
+        IEnumerable<FileEntry> files,
+        DuplicateDetectionOptions? options = null,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Calculates the MD5 hash of a file.
+    /// Used for identifying duplicate content.
+    /// </summary>
+    /// <param name="filePath">Path to the file.</param>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    /// <returns>The MD5 hash as a hex string.</returns>
+    /// <exception cref="System.IO.FileNotFoundException">Thrown when the file does not exist.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when access to the file is denied.</exception>
+    Task<string> CalculateFileHashAsync(
+        string filePath,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets statistics about detected duplicates.
+    /// </summary>
+    /// <param name="duplicateGroups">List of duplicate groups to analyze.</param>
+    /// <returns>Statistics including total duplicate count and space wasted.</returns>
+    DuplicateStatistics GetDuplicateStatistics(List<DuplicateGroup> duplicateGroups);
+}
+
+/// <summary>
+/// Represents a group of duplicate files (same content).
+/// </summary>
+public class DuplicateGroup
+{
+    /// <summary>MD5 hash of the duplicate files.</summary>
+    public string FileHash { get; set; } = string.Empty;
+
+    /// <summary>Size of each file in the group (in bytes).</summary>
+    public long FileSizeBytes { get; set; }
+
+    /// <summary>Files that are duplicates of each other.</summary>
+    public List<FileEntry> Files { get; set; } = new();
+
+    /// <summary>Total space used by this duplicate group (excluding first instance).</summary>
+    public long WastedSpaceBytes => FileSizeBytes * (Files.Count - 1);
+
+    /// <summary>Number of duplicate instances (excluding original).</summary>
+    public int DuplicateCount => Files.Count - 1;
+}
+
+/// <summary>
+/// Statistics about duplicate files detected in a scan.
+/// </summary>
+public class DuplicateStatistics
+{
+    /// <summary>Total number of duplicate groups found.</summary>
+    public int TotalDuplicateGroups { get; set; }
+
+    /// <summary>Total number of duplicate files (excluding originals).</summary>
+    public int TotalDuplicateFiles { get; set; }
+
+    /// <summary>Total space wasted by duplicates (in bytes).</summary>
+    public long TotalWastedSpaceBytes { get; set; }
+
+    /// <summary>Largest duplicate group by file count.</summary>
+    public int LargestGroupSize { get; set; }
+
+    /// <summary>Percentage of files that are duplicates.</summary>
+    public double DuplicatePercentage { get; set; }
+
+    /// <summary>Human-readable wasted space (e.g., "2.5 GB").</summary>
+    public string FormattedWastedSpace
+    {
+        get
+        {
+            const long kb = 1024;
+            const long mb = kb * 1024;
+            const long gb = mb * 1024;
+
+            if (TotalWastedSpaceBytes >= gb)
+                return $"{TotalWastedSpaceBytes / (double)gb:F2} GB";
+            if (TotalWastedSpaceBytes >= mb)
+                return $"{TotalWastedSpaceBytes / (double)mb:F2} MB";
+            if (TotalWastedSpaceBytes >= kb)
+                return $"{TotalWastedSpaceBytes / (double)kb:F2} KB";
+
+            return $"{TotalWastedSpaceBytes} Bytes";
+        }
+    }
+}

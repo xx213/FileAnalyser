@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using FileVault.Core.Scanning;
+using FileVault.Core.Services;
 using FileVault.Data.Context;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
@@ -43,6 +44,8 @@ public partial class App : Application
 
         // Register Services
         services.AddScoped<IFileScanner, FileScanner>();
+        services.AddScoped<IDuplicateDetectionService, DuplicateDetectionService>();
+        services.AddScoped<IFileOpenService, FileOpenService>();
 
         // Register ViewModels
         services.AddScoped<MainWindowViewModel>();
