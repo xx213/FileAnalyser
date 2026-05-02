@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="FileVault.Core/FileVault.Core.csproj" />
+  <Project Path="FileVault.Data/FileVault.Data.csproj" />
+  <Project Path="FileVault.Desktop/FileVault.Desktop.csproj" />
+  <Project Path="FileVault.Tests/FileVault.Tests.csproj" />
+</Solution>
