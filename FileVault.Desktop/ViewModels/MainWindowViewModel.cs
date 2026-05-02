@@ -22,6 +22,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private readonly IDuplicateDetectionService _duplicateDetectionService;
     private readonly IFileOpenService _fileOpenService;
     private readonly IFileAnalysisService _fileAnalysisService;
+    private readonly IFilterService _filterService;
 
     private string _folderPath = string.Empty;
     private string _statusMessage = "Ready to scan";
@@ -38,6 +39,16 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private Dictionary<string, FileTypeStatistics> _fileTypeStatistics = new();
     private Dictionary<string, SizeRangeStatistics> _sizeRangeStatistics = new();
     private ObservableCollection<FileEntry> _largestFiles = new();
+    private string? _nameFilter;
+    private string? _extensionFilter;
+    private long _minSizeFilter = 0;
+    private long _maxSizeFilter = 0;
+    private DateTime? _fromDate;
+    private DateTime? _toDate;
+    private bool _cloudFilesOnly = false;
+    private bool _localFilesOnly = false;
+    private ObservableCollection<FileEntry> _filteredResults = new();
+    private string _filterSummary = "No filters applied";
 
     /// <summary>
     /// Gets or sets the selected folder path for scanning.
@@ -315,6 +326,171 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets or sets the name filter pattern (e.g., "*.txt").
+    /// </summary>
+    public string? NameFilter
+    {
+        get => _nameFilter;
+        set
+        {
+            if (_nameFilter != value)
+            {
+                _nameFilter = value;
+                OnPropertyChanged(nameof(NameFilter));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the extension filter (comma-separated, e.g., ".txt,.pdf").
+    /// </summary>
+    public string? ExtensionFilter
+    {
+        get => _extensionFilter;
+        set
+        {
+            if (_extensionFilter != value)
+            {
+                _extensionFilter = value;
+                OnPropertyChanged(nameof(ExtensionFilter));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the minimum file size filter in bytes.
+    /// </summary>
+    public long MinSizeFilter
+    {
+        get => _minSizeFilter;
+        set
+        {
+            if (_minSizeFilter != value)
+            {
+                _minSizeFilter = value;
+                OnPropertyChanged(nameof(MinSizeFilter));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the maximum file size filter in bytes (0 = no limit).
+    /// </summary>
+    public long MaxSizeFilter
+    {
+        get => _maxSizeFilter;
+        set
+        {
+            if (_maxSizeFilter != value)
+            {
+                _maxSizeFilter = value;
+                OnPropertyChanged(nameof(MaxSizeFilter));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the from date for file modification date filter.
+    /// </summary>
+    public DateTime? FromDate
+    {
+        get => _fromDate;
+        set
+        {
+            if (_fromDate != value)
+            {
+                _fromDate = value;
+                OnPropertyChanged(nameof(FromDate));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the to date for file modification date filter.
+    /// </summary>
+    public DateTime? ToDate
+    {
+        get => _toDate;
+        set
+        {
+            if (_toDate != value)
+            {
+                _toDate = value;
+                OnPropertyChanged(nameof(ToDate));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets whether to show only cloud files.
+    /// </summary>
+    public bool CloudFilesOnly
+    {
+        get => _cloudFilesOnly;
+        set
+        {
+            if (_cloudFilesOnly != value)
+            {
+                _cloudFilesOnly = value;
+                OnPropertyChanged(nameof(CloudFilesOnly));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets whether to show only local (non-cloud) files.
+    /// </summary>
+    public bool LocalFilesOnly
+    {
+        get => _localFilesOnly;
+        set
+        {
+            if (_localFilesOnly != value)
+            {
+                _localFilesOnly = value;
+                OnPropertyChanged(nameof(LocalFilesOnly));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the filtered file results.
+    /// </summary>
+    public ObservableCollection<FileEntry> FilteredResults
+    {
+        get => _filteredResults;
+        private set
+        {
+            if (_filteredResults != value)
+            {
+                _filteredResults = value;
+                OnPropertyChanged(nameof(FilteredResults));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets a summary of applied filters.
+    /// </summary>
+    public string FilterSummary
+    {
+        get => _filterSummary;
+        private set
+        {
+            if (_filterSummary != value)
+            {
+                _filterSummary = value;
+                OnPropertyChanged(nameof(FilterSummary));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the current filter criteria.
+    /// </summary>
+    public FilterCriteria FilterCriteria => BuildFilterCriteria();
+
+    /// <summary>
     /// Gets the command to toggle advanced statistics display.
     /// </summary>
     public ICommand ToggleAdvancedStatisticsCommand { get; }
@@ -344,6 +520,16 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public ICommand DetectDuplicatesCommand { get; }
 
+    /// <summary>
+    /// Gets the command to apply filters to file results.
+    /// </summary>
+    public ICommand ApplyFiltersCommand { get; }
+
+    /// <summary>
+    /// Gets the command to clear all filters.
+    /// </summary>
+    public ICommand ClearFiltersCommand { get; }
+
     private CancellationTokenSource? _scanCancellationTokenSource;
 
     /// <summary>
@@ -355,7 +541,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
         IScanJobRepository scanJobRepository,
         IDuplicateDetectionService duplicateDetectionService,
         IFileOpenService fileOpenService,
-        IFileAnalysisService fileAnalysisService)
+        IFileAnalysisService fileAnalysisService,
+        IFilterService filterService)
     {
         _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
         _fileEntryRepository = fileEntryRepository ?? throw new ArgumentNullException(nameof(fileEntryRepository));
@@ -363,6 +550,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         _duplicateDetectionService = duplicateDetectionService ?? throw new ArgumentNullException(nameof(duplicateDetectionService));
         _fileOpenService = fileOpenService ?? throw new ArgumentNullException(nameof(fileOpenService));
         _fileAnalysisService = fileAnalysisService ?? throw new ArgumentNullException(nameof(fileAnalysisService));
+        _filterService = filterService ?? throw new ArgumentNullException(nameof(filterService));
 
         SelectFolderCommand = new RelayCommand(SelectFolder);
         StartScanCommand = new RelayCommand(async () => await StartScanAsync(), CanStartScan);
@@ -370,6 +558,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
         DetectDuplicatesCommand = new RelayCommand(async () => await DetectDuplicatesAsync(), () => FileResults.Count > 0 && !IsScanning);
         ToggleAdvancedOptionsCommand = new RelayCommand(() => ShowAdvancedDuplicateOptions = !ShowAdvancedDuplicateOptions);
         ToggleAdvancedStatisticsCommand = new RelayCommand(() => ShowAdvancedStatistics = !ShowAdvancedStatistics);
+        ApplyFiltersCommand = new RelayCommand(async () => await ApplyFiltersAsync(), () => FileResults.Count > 0);
+        ClearFiltersCommand = new RelayCommand(ClearFilters);
     }
 
     /// <summary>
@@ -609,6 +799,129 @@ public class MainWindowViewModel : INotifyPropertyChanged
             StatusMessage = $"Error analyzing statistics: {ex.Message}";
             ScanProgress = 0;
         }
+    }
+
+    /// <summary>
+    /// Applies active filters to file results asynchronously.
+    /// </summary>
+    public async Task ApplyFiltersAsync(IEnumerable<FileEntry>? files = null, CancellationToken cancellationToken = default)
+    {
+        if (FileResults.Count == 0)
+        {
+            StatusMessage = "No files to filter";
+            FilteredResults.Clear();
+            FilterSummary = "No files to filter";
+            return;
+        }
+
+        try
+        {
+            StatusMessage = "Applying filters...";
+            ScanProgress = 0;
+
+            var filesToFilter = files?.ToList() ?? FileResults.ToList();
+
+            var progress = new Progress<int>(p =>
+            {
+                ScanProgress = p;
+                StatusMessage = $"Applying filters... {p}%";
+            });
+
+            var criteria = BuildFilterCriteria();
+
+            if (!criteria.HasActiveFilters)
+            {
+                FilteredResults.Clear();
+                foreach (var file in filesToFilter)
+                {
+                    FilteredResults.Add(file);
+                }
+                FilterSummary = $"No filters applied: {FilteredResults.Count} files";
+                StatusMessage = FilterSummary;
+                ScanProgress = 100;
+                return;
+            }
+
+            var filtered = await _filterService.ApplyFiltersAsync(
+                filesToFilter,
+                criteria,
+                progress,
+                cancellationToken);
+
+            FilteredResults.Clear();
+            foreach (var file in filtered)
+            {
+                FilteredResults.Add(file);
+            }
+
+            var excludedCount = filesToFilter.Count - filtered.Count;
+            var retentionPercentage = filesToFilter.Count > 0 
+                ? (filtered.Count / (double)filesToFilter.Count) * 100 
+                : 0;
+
+            FilterSummary = $"Filtered: {filtered.Count} of {filesToFilter.Count} files ({retentionPercentage:F1}% retained), {excludedCount} excluded";
+            StatusMessage = FilterSummary;
+            ScanProgress = 100;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Filter operation cancelled";
+            ScanProgress = 0;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error applying filters: {ex.Message}";
+            ScanProgress = 0;
+        }
+    }
+
+    /// <summary>
+    /// Clears all active filters and resets the filter state.
+    /// </summary>
+    public void ClearFilters()
+    {
+        NameFilter = null;
+        ExtensionFilter = null;
+        MinSizeFilter = 0;
+        MaxSizeFilter = 0;
+        FromDate = null;
+        ToDate = null;
+        CloudFilesOnly = false;
+        LocalFilesOnly = false;
+
+        FilteredResults.Clear();
+        FilterSummary = "No filters applied";
+        StatusMessage = "Filters cleared";
+    }
+
+    /// <summary>
+    /// Builds a FilterCriteria object from current filter property values.
+    /// </summary>
+    private FilterCriteria BuildFilterCriteria()
+    {
+        var criteria = new FilterCriteria
+        {
+            NamePattern = NameFilter,
+            MinSizeBytes = MinSizeFilter > 0 ? MinSizeFilter : null,
+            MaxSizeBytes = MaxSizeFilter > 0 ? MaxSizeFilter : null,
+            FromDate = FromDate,
+            ToDate = ToDate,
+            CloudFilesOnly = CloudFilesOnly,
+            LocalFilesOnly = LocalFilesOnly
+        };
+
+        // Parse extension filter (comma-separated)
+        if (!string.IsNullOrWhiteSpace(ExtensionFilter))
+        {
+            var extensions = ExtensionFilter
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(e => e.Trim())
+                .ToList();
+
+            criteria.IncludeExtensions = extensions;
+        }
+
+        return criteria;
     }
 
     /// <summary>

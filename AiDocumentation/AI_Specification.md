@@ -139,8 +139,29 @@ Each layer is independently testable and has a single responsibility:
 
 ### In Progress
 ⏳ **Phase 4C:** Search/Filter (NEXT)
-- Dynamic filtering in DataGrid
-- Extension, size, date range filters
+- IFilterService with 7 filtering methods
+- FilterCriteria model with validation and composition
+- Search by filename with wildcard patterns (*.txt, file?)
+- Filter by file size (min/max range)
+- Filter by date modified (from/to range)
+- Filter by file extension (include/exclude modes)
+- Filter by cloud status (cloud-only or local-only)
+- Filter by disk status (on-disk vs not-on-disk)
+- MainWindowViewModel filter properties and commands
+- ApplyFiltersAsync() with progress reporting
+- ClearFilters() for resetting all active filters
+- FilterSummary showing filter statistics
+- AND-logic for multiple simultaneous filters
+
+### In Progress
+? **Phase 5:** Performance Optimization (NEXT)
+- Multi-threading for large directory scans
+- Caching strategies for repeated operations
+- UI responsiveness improvements
+
+### Future Phases
+- Phase 6: Cloud integration details
+- Phase 7: Advanced features (file preview, export)
 
 ### Future Phases
 - Phase 5: Performance optimization (multi-threading, caching)
@@ -336,3 +357,5 @@ Examples:
 **Maintained By:** AI Assistant + Development Team  
 **Last Review:** May 2025  
 **Status:** Current & Active ✅
+
+

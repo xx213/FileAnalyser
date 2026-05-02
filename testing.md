@@ -1,10 +1,10 @@
 # testing.md - FileAnalyser Master Test Register
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Last Updated:** May 2025  
 **Status:** Active  
 **Target Coverage:** 85%+  
-**Current Status:** 121/121 Tests Passing (100%)
+**Current Status:** 165/165 Tests Passing (100%)
 
 ---
 
@@ -24,13 +24,13 @@ FileAnalyser uses a **3-tier testing strategy** to ensure reliability across all
 
 ### Current Test Inventory
 ```
-Total Tests: 121/121 Passing ✅
-Execution Time: ~3.5 seconds
+Total Tests: 165/165 Passing ✅
+Execution Time: ~3.7 seconds
 Coverage: 85%+
 
 By Layer:
-├── FileVault.Core (Services)       47 tests ✅
-├── FileVault.Desktop (ViewModel)   61 tests ✅
+├── FileVault.Core (Services)       65 tests ✅
+├── FileVault.Desktop (ViewModel)   87 tests ✅
 ├── FileVault.Data (Repositories)   12 tests ✅
 └── Miscellaneous                    1 test  ✅
 ```
@@ -62,7 +62,7 @@ Core Layer - Phase 4A (Duplicate Detection):
 │
 Total Phase 4A: 27 tests
 
-Core Layer - Phase 4B (File Statistics Service) - NEW ✅
+Core Layer - Phase 4B (File Statistics Service):
 ├── FileAnalysisService  25 tests ✅
 │   ├── Tier 1: 14 unit tests (basic analysis, formatting, ranges)
 │   ├── Tier 2: 6 integration tests (breakdown by type, progress)
@@ -75,7 +75,20 @@ Core Layer - Phase 4B (File Statistics Service) - NEW ✅
 │
 Total Phase 4B: 40 tests
 
-Grand Total: 121/121 Tests ✅
+Core Layer - Phase 4C (Search & Filter) - NEW ✅
+├── FilterService  25 tests ✅
+│   ├── Tier 1: 13 unit tests (no filter, name, size, extension, cloud, disk)
+│   ├── Tier 2: 7 integration tests (date ranges, multi-criteria, progress)
+│   └── Tier 3: 5 edge cases (cancellation, no matches, case-sensitivity)
+│
+├── MainWindowViewModelFilterTests  20 tests ✅
+│   ├── Tier 1: 9 property tests (initialization, binding, toggles)
+│   ├── Tier 2: 6 workflow tests (filter application, clearing, summary)
+│   └── Tier 3: 5 advanced scenarios (no results, parsing, null handling)
+│
+Total Phase 4C: 45 tests
+
+Grand Total: 165/165 Tests ✅
 │   ├── Tier 2: 3 tests (progress, cancellation)
 │   └── Tier 3: 1 test (statistics)
 └── FileOpenService             [Mocked, awaiting dedicated tests]

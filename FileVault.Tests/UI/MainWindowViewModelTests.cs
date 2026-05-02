@@ -32,13 +32,15 @@ public class MainWindowViewModelTier1Tests
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
         var mockFileAnalysisService = new Mock<IFileAnalysisService>();
+        var mockFilterService = new Mock<IFilterService>();
         return new MainWindowViewModel(
             _mockFileScanner.Object,
             _mockFileEntryRepository.Object,
             _mockScanJobRepository.Object,
             mockDuplicateService.Object,
             mockFileOpenService.Object,
-            mockFileAnalysisService.Object);
+            mockFileAnalysisService.Object,
+            mockFilterService.Object);
     }
 
     #region Initialization Tests
@@ -66,8 +68,9 @@ public class MainWindowViewModelTier1Tests
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
         var mockFileAnalysisService = new Mock<IFileAnalysisService>();
+        var mockFilterService = new Mock<IFilterService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object));
+            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object));
     }
 
     [Fact]
@@ -77,8 +80,9 @@ public class MainWindowViewModelTier1Tests
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
         var mockFileAnalysisService = new Mock<IFileAnalysisService>();
+        var mockFilterService = new Mock<IFilterService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object));
+            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object));
     }
 
     [Fact]
@@ -88,8 +92,9 @@ public class MainWindowViewModelTier1Tests
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
         var mockFileAnalysisService = new Mock<IFileAnalysisService>();
+        var mockFilterService = new Mock<IFilterService>();
         Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object));
+            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object));
     }
 
     #endregion
@@ -431,13 +436,15 @@ public class MainWindowViewModelTier2Tests : IAsyncLifetime
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
         var mockFileAnalysisService = new Mock<IFileAnalysisService>();
+        var mockFilterService = new Mock<IFilterService>();
         return new MainWindowViewModel(
             _mockFileScanner.Object,
             _fileEntryRepository!,
             _scanJobRepository!,
             mockDuplicateService.Object,
             mockFileOpenService.Object,
-            mockFileAnalysisService.Object);
+            mockFileAnalysisService.Object,
+            mockFilterService.Object);
     }
 
     [Fact]
@@ -622,13 +629,15 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
         var mockDuplicateService = new Mock<IDuplicateDetectionService>();
         var mockFileOpenService = new Mock<IFileOpenService>();
         var mockFileAnalysisService = new Mock<IFileAnalysisService>();
+        var mockFilterService = new Mock<IFilterService>();
         return new MainWindowViewModel(
             _realFileScanner!,
             _fileEntryRepository!,
             _scanJobRepository!,
             mockDuplicateService.Object,
             mockFileOpenService.Object,
-            mockFileAnalysisService.Object);
+            mockFileAnalysisService.Object,
+            mockFilterService.Object);
     }
 
     [Fact]

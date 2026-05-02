@@ -21,6 +21,7 @@ public class MainWindowViewModelStatisticsTests
     private readonly Mock<IDuplicateDetectionService> _duplicateServiceMock;
     private readonly Mock<IFileOpenService> _fileOpenServiceMock;
     private readonly Mock<IFileAnalysisService> _analysisServiceMock;
+    private readonly Mock<IFilterService> _filterServiceMock;
 
     public MainWindowViewModelStatisticsTests()
     {
@@ -30,6 +31,7 @@ public class MainWindowViewModelStatisticsTests
         _duplicateServiceMock = new Mock<IDuplicateDetectionService>();
         _fileOpenServiceMock = new Mock<IFileOpenService>();
         _analysisServiceMock = new Mock<IFileAnalysisService>();
+        _filterServiceMock = new Mock<IFilterService>();
 
         _viewModel = new MainWindowViewModel(
             _fileScannerMock.Object,
@@ -37,7 +39,8 @@ public class MainWindowViewModelStatisticsTests
             _scanJobRepositoryMock.Object,
             _duplicateServiceMock.Object,
             _fileOpenServiceMock.Object,
-            _analysisServiceMock.Object
+            _analysisServiceMock.Object,
+            _filterServiceMock.Object
         );
     }
 
