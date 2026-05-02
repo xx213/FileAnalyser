@@ -1,7 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FileVault.Core\FileVault.Core.csproj" />
     <ProjectReference Include="..\FileVault.Data\FileVault.Data.csproj" />
+    <ProjectReference Include="..\FileVault.Desktop\FileVault.Desktop.csproj" />
   </ItemGroup>
 
 </Project>
