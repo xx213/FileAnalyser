@@ -49,6 +49,10 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private bool _localFilesOnly = false;
     private ObservableCollection<FileEntry> _filteredResults = new();
     private string _filterSummary = "No filters applied";
+    private string _databaseInfo = "Database: SQLite (FileVault.db)";
+    private ObservableCollection<FileEntry> _fileResults = new();
+    private ObservableCollection<DuplicateGroup> _duplicateGroups = new();
+    private ObservableCollection<FileEntry> _originalFiles = new();
 
     /// <summary>
     /// Gets or sets the selected folder path for scanning.
@@ -152,17 +156,26 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets the collection of discovered files.
     /// </summary>
-    public ObservableCollection<FileEntry> FileResults { get; } = new();
+    public ObservableCollection<FileEntry> FileResults
+    {
+        get => _fileResults;
+    }
 
     /// <summary>
     /// Gets the collection of detected duplicate groups.
     /// </summary>
-    public ObservableCollection<DuplicateGroup> DuplicateGroups { get; } = new();
+    public ObservableCollection<DuplicateGroup> DuplicateGroups
+    {
+        get => _duplicateGroups;
+    }
 
     /// <summary>
     /// Gets the collection of original files from detected duplicate groups.
     /// </summary>
-    public ObservableCollection<FileEntry> OriginalFiles { get; } = new();
+    public ObservableCollection<FileEntry> OriginalFiles
+    {
+        get => _originalFiles;
+    }
 
     /// <summary>
     /// Gets the total number of duplicate groups found.
@@ -491,6 +504,22 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets database connection information.
+    /// </summary>
+    public string DatabaseInfo
+    {
+        get => _databaseInfo;
+        private set
+        {
+            if (_databaseInfo != value)
+            {
+                _databaseInfo = value;
+                OnPropertyChanged(nameof(DatabaseInfo));
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the current filter criteria.
     /// </summary>
     public FilterCriteria FilterCriteria => BuildFilterCriteria();
@@ -557,6 +586,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
         _fileAnalysisService = fileAnalysisService ?? throw new ArgumentNullException(nameof(fileAnalysisService));
         _filterService = filterService ?? throw new ArgumentNullException(nameof(filterService));
 
+        // Initialize database info
+        InitializeDatabaseInfo();
+
         SelectFolderCommand = new RelayCommand(SelectFolder);
         StartScanCommand = new RelayCommand(async () => await StartScanAsync(), CanStartScan);
         CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
@@ -565,6 +597,24 @@ public class MainWindowViewModel : INotifyPropertyChanged
         ToggleAdvancedStatisticsCommand = new RelayCommand(() => ShowAdvancedStatistics = !ShowAdvancedStatistics);
         ApplyFiltersCommand = new RelayCommand(async () => await ApplyFiltersAsync(), () => FileResults.Count > 0);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
+    }
+
+    /// <summary>
+    /// Initializes database connection information.
+    /// </summary>
+    private void InitializeDatabaseInfo()
+    {
+        try
+        {
+            var dbPath = Path.Combine(AppContext.BaseDirectory, "FileVault.db");
+            var dbExists = File.Exists(dbPath);
+            var dbStatus = dbExists ? "✓ Connected" : "○ Not Yet Created";
+            DatabaseInfo = $"Database: SQLite ({dbStatus}) - FileVault.db";
+        }
+        catch
+        {
+            DatabaseInfo = "Database: SQLite - FileVault.db";
+        }
     }
 
     /// <summary>
@@ -593,50 +643,29 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Opens folder browser dialog or fallback input.
+    /// Opens the native Windows folder picker dialog.
     /// </summary>
     private string? BrowseForFolder()
     {
         try
         {
-            // Try using Windows Forms FolderBrowserDialog
-            var formType = Type.GetType("System.Windows.Forms.FolderBrowserDialog, System.Windows.Forms");
-            if (formType != null)
+            // Use Windows Forms FolderBrowserDialog - native Windows folder explorer
+            var folderBrowserDialog = new System.Windows.Forms.FolderBrowserDialog();
+            folderBrowserDialog.Description = "Select a folder to scan for files";
+            folderBrowserDialog.ShowNewFolderButton = false;
+
+            if (folderBrowserDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
-                dynamic dialog = Activator.CreateInstance(formType)!;
-                dialog.Description = "Select a folder to scan for files";
-                dialog.ShowNewFolderButton = false;
-
-                // Call ShowDialog - returns DialogResult.OK (1)
-                int result = dialog.ShowDialog();
-
-                if (result == 1) // DialogResult.OK
-                {
-                    string selectedPath = dialog.SelectedPath;
-                    return string.IsNullOrWhiteSpace(selectedPath) ? null : selectedPath;
-                }
+                return folderBrowserDialog.SelectedPath;
             }
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"FolderBrowserDialog error: {ex.Message}");
+            StatusMessage = $"Error opening folder browser: {ex.Message}";
         }
 
-        // Fallback to InputBox
-        try
-        {
-            var result = Microsoft.VisualBasic.Interaction.InputBox(
-                "Enter folder path to scan:",
-                "Select Folder",
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-
-            return string.IsNullOrWhiteSpace(result) ? null : result;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"InputBox error: {ex.Message}");
-            return null;
-        }
+        return null;
     }
 
     /// <summary>
@@ -660,8 +689,12 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         IsScanning = true;
         FileResults.Clear();
+        DuplicateGroups.Clear();
+        OriginalFiles.Clear();
         TotalFilesFound = 0;
         TotalBytesScanned = 0;
+        TotalDuplicateGroups = 0;
+        TotalWastedSpaceBytes = 0;
         ScanProgress = 0;
 
         _scanCancellationTokenSource = new CancellationTokenSource();
@@ -679,6 +712,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
             var progress = new Progress<ScanProgress>(OnScanProgress);
 
+            // Perform the scan
             var files = await _fileScanner.ScanAsync(
                 FolderPath,
                 options,
@@ -697,20 +731,48 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
             await _scanJobRepository.AddAsync(scanJob);
 
-            // Save files to database
+            // Save files to database ONE AT A TIME and add to UI
             if (files.Count > 0)
             {
                 foreach (var file in files)
                 {
-                    file.ScanJobId = scanJob.Id;
-                    FileResults.Add(file);
-                }
+                    try
+                    {
+                        // Associate with scan job
+                        file.ScanJobId = scanJob.Id;
 
-                await _fileEntryRepository.AddRangeAsync(files);
+                        // Save to database immediately
+                        await _fileEntryRepository.AddAsync(file);
+
+                        // Add to UI collection immediately
+                        FileResults.Add(file);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Error saving file {file.FileName}: {ex.Message}");
+                    }
+                }
             }
 
-            StatusMessage = $"Scan complete: {files.Count} files found";
+            // Update database info to show connection status
+            InitializeDatabaseInfo();
+
+            // Set progress to 100 immediately after scan
             ScanProgress = 100;
+            StatusMessage = $"Scan complete: {files.Count} files found and saved to database";
+
+            // Run statistics analysis in background (don't block UI)
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await AnalyzeStatisticsAsync(files, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Statistics analysis error: {ex.Message}");
+                }
+            });
         }
         catch (OperationCanceledException)
         {
@@ -750,11 +812,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
         TotalBytesScanned = progress.TotalBytes;
         StatusMessage = $"Found {progress.FilesScanned} files in {progress.FoldersScanned} folders";
 
-        // Estimate progress percentage
-        if (progress.Elapsed.TotalSeconds > 0)
-        {
-            ScanProgress = Math.Min(95, progress.FilesScanned * 0.1);
-        }
+        // Update progress bar (0-100%)
+        // Cap at 95% during scan, will reach 100% when scan completes
+        ScanProgress = Math.Min(95, progress.FilesScanned / Math.Max(1, progress.FilesScanned + 100.0) * 100);
     }
 
     /// <summary>

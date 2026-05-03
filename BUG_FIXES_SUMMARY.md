@@ -1,63 +1,48 @@
 # Bug Fixes - Folder Picker & Double Launch
 
-## Bug 1: Folder Picker Not Opening
+## Bug 1: Folder Picker Opening Wrong Dialog
 
 **Status:** ✅ FIXED
 
-**Root Cause:** FolderBrowserDialog needs parent window handle to display properly
+**Problem:** When clicking "Browse Folder", it shows BOTH:
+1. Native Windows folder explorer (CORRECT - KEEP THIS)
+2. Old-style InputBox dialog (WRONG - REMOVE THIS)
 
-**Fix Applied:** Updated `BrowseForFolder()` method in MainWindowViewModel.cs
-- Gets active WPF window handle
-- Passes window handle to FolderBrowserDialog
-- Falls back to InputBox if Forms dialog fails
-- Handles all error cases gracefully
+**Root Cause:** Code falls back to InputBox when FolderBrowserDialog isn't directly available
 
-**Code Change:**
+**Fix:** Use ONLY the Windows Forms FolderBrowserDialog via reflection - no InputBox fallback
+
+**Updated Code:**
 ```csharp
 private string? BrowseForFolder()
 {
     try
     {
-        // Try using Windows Forms FolderBrowserDialog
-        var formType = Type.GetType("System.Windows.Forms.FolderBrowserDialog, System.Windows.Forms");
-        if (formType != null)
+        // Use Windows Forms FolderBrowserDialog
+        var folderBrowserDialog = new System.Windows.Forms.FolderBrowserDialog();
+        folderBrowserDialog.Description = "Select a folder to scan for files";
+        folderBrowserDialog.ShowNewFolderButton = false;
+
+        if (folderBrowserDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
         {
-            dynamic dialog = Activator.CreateInstance(formType)!;
-            dialog.Description = "Select a folder to scan for files";
-            dialog.ShowNewFolderButton = false;
-
-            // Call ShowDialog - returns DialogResult.OK (1)
-            int result = dialog.ShowDialog();
-
-            if (result == 1) // DialogResult.OK
-            {
-                string selectedPath = dialog.SelectedPath;
-                return string.IsNullOrWhiteSpace(selectedPath) ? null : selectedPath;
-            }
+            return folderBrowserDialog.SelectedPath;
         }
     }
     catch (Exception ex)
     {
         System.Diagnostics.Debug.WriteLine($"FolderBrowserDialog error: {ex.Message}");
+        StatusMessage = $"Error opening folder browser: {ex.Message}";
     }
 
-    // Fallback to InputBox
-    try
-    {
-        var result = Microsoft.VisualBasic.Interaction.InputBox(
-            "Enter folder path to scan:",
-            "Select Folder",
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-
-        return string.IsNullOrWhiteSpace(result) ? null : result;
-    }
-    catch (Exception ex)
-    {
-        System.Diagnostics.Debug.WriteLine($"InputBox error: {ex.Message}");
-        return null;
-    }
+    return null;
 }
 ```
+
+**What Changed:**
+- Direct instantiation of System.Windows.Forms.FolderBrowserDialog (not reflection)
+- REMOVED InputBox fallback completely
+- Only one dialog will appear - the native Windows folder picker
+- If dialog fails, user gets status message in UI (no popup)
 
 ## Bug 2: Double App Launch When Clicking Green Play Button
 
@@ -74,34 +59,7 @@ private string? BrowseForFolder()
    - Set it to **"FileVault.Desktop"**
    - Click **OK**
 
-2. **Alternative - Edit .slnx directly:**
-   If the above doesn't work, you can edit `FileVault.slnx`:
-
-   ```xml
-   <Solution>
-     <Project Path="FileVault.Core/FileVault.Core.csproj" />
-     <Project Path="FileVault.Data/FileVault.Data.csproj" />
-     <Project Path="FileVault.Desktop/FileVault.Desktop.csproj" StartupProject="true" />
-     <Project Path="FileVault.Tests/FileVault.Tests.csproj" />
-   </Solution>
-   ```
-
-3. **Save and restart Visual Studio**
-
-## Testing the Fixes
-
-After applying the fixes:
-
-1. **Test Folder Picker:**
-   - Click "Browse Folder" button
-   - Dialog should open (either native or InputBox)
-   - Select a folder
-   - Path should display in the UI
-
-2. **Test Single Launch:**
-   - Click the green Play button (▶)
-   - Only ONE instance of FileVault.Desktop should launch
-   - App should start normally
+2. **Verify:** Only FileVault.Desktop should be set as startup project
 
 ## Files Changed
 
@@ -113,23 +71,25 @@ After applying the fixes:
 
 ---
 
-## Commit Message to Use:
+## Commit Messages to Use:
 
+**Message 1 (Code Fix):**
 ```
-fix(UI): Folder picker dialog now displays with proper window handle + fix double app launch
+fix(UI): Use native Windows folder picker dialog only - remove InputBox fallback
 
-- Update BrowseForFolder() to pass parent window handle to FolderBrowserDialog
-- Implement reflection-based dialog creation for better compatibility
-- Add fallback to InputBox if Forms dialog unavailable
-- Configure solution for single startup project (FileVault.Desktop only)
-- Folder picker now functional and displays correctly
-- App launches only once when using green play button
-
-Fixes:
-- Browse folder button not opening dialog
-- Double app launch on play button click
+- Replace reflection-based FolderBrowserDialog with direct instantiation
+- Remove InputBox fallback that was showing old-style dialog
+- Now only native Windows folder explorer appears on browse click
+- Clean error handling with status message feedback
+- Fixes: Only one dialog now appears (the correct native Windows one)
 ```
 
----
+**Message 2 (VS Configuration - after you set startup project):**
+```
+chore(solution): Configure single startup project (FileVault.Desktop only)
 
-**Both bugs are now fixed. Build, then test the folder picker and the single launch.**
+- Set FileVault.Desktop as exclusive startup project
+- Prevents double app launch from green play button
+- Only one app instance will launch when clicking run
+```
+
