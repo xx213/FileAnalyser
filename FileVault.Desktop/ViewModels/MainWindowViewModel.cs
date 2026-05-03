@@ -568,13 +568,13 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Selects a folder for scanning using a simple input dialog.
+    /// Selects a folder for scanning.
     /// </summary>
     private void SelectFolder()
     {
         try
         {
-            var folderPath = PromptForFolder();
+            var folderPath = BrowseForFolder();
 
             if (!string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
             {
@@ -593,13 +593,13 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Prompts user for a folder path.
+    /// Opens folder browser dialog or fallback input.
     /// </summary>
-    private string? PromptForFolder()
+    private string? BrowseForFolder()
     {
         try
         {
-            // Try to use reflection-based FolderBrowserDialog
+            // Try using Windows Forms FolderBrowserDialog
             var formType = Type.GetType("System.Windows.Forms.FolderBrowserDialog, System.Windows.Forms");
             if (formType != null)
             {
@@ -607,26 +607,36 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 dialog.Description = "Select a folder to scan for files";
                 dialog.ShowNewFolderButton = false;
 
-                // ShowDialog returns DialogResult which is enum: Cancel=0, None=0, OK=1, Yes=6
+                // Call ShowDialog - returns DialogResult.OK (1)
                 int result = dialog.ShowDialog();
-                if (result == 1) // OK
+
+                if (result == 1) // DialogResult.OK
                 {
-                    return dialog.SelectedPath;
+                    string selectedPath = dialog.SelectedPath;
+                    return string.IsNullOrWhiteSpace(selectedPath) ? null : selectedPath;
                 }
-                return null;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignored
+            System.Diagnostics.Debug.WriteLine($"FolderBrowserDialog error: {ex.Message}");
         }
 
-        // Fallback: use InputBox from VisualBasic
-        var path = Microsoft.VisualBasic.Interaction.InputBox(
-            "Enter folder path to scan:",
-            "Select Folder",
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        return string.IsNullOrWhiteSpace(path) ? null : path;
+        // Fallback to InputBox
+        try
+        {
+            var result = Microsoft.VisualBasic.Interaction.InputBox(
+                "Enter folder path to scan:",
+                "Select Folder",
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+
+            return string.IsNullOrWhiteSpace(result) ? null : result;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"InputBox error: {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>
