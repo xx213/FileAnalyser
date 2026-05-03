@@ -194,6 +194,8 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 | ExportCsvCommand | ✅ Working | Export CSV button in File Results card | FileResults.Count > 0 && !IsScanning; prompts SaveFileDialog |
 | ExportJsonCommand | ✅ Working | Export JSON button in File Results card | FileResults.Count > 0 && !IsScanning; prompts SaveFileDialog |
 | ExportDuplicatesJsonCommand | ✅ Working | Export Duplicates JSON button in File Results card | DuplicateGroups.Count > 0 && !IsScanning; prompts SaveFileDialog |
+| UndoDeleteCommand | ✅ Working | ↩ Undo button in Duplicate Groups card header (visible only when CanUndo=true) | CanUndo == true |
+| RedoDeleteCommand | ✅ Working | ↪ Redo button in Duplicate Groups card header (visible only when CanRedo=true) | CanRedo == true |
 
 ---
 
@@ -287,7 +289,7 @@ Grid (2 rows)
 - Drag-and-drop folder selection
 - Context menus for file operations
 - ~~Export results to CSV/JSON~~ ✅ Complete
-- Undo/Redo for delete operations
+- ~~Undo/Redo for delete operations~~ ✅ Complete
 
 ---
 
@@ -338,14 +340,25 @@ Grid (2 rows)
    - PromptSaveFilePath virtual — overrideable in tests (no dialog in test runs)
    - ExportCsvCommand, ExportJsonCommand, ExportDuplicatesJsonCommand wired in ViewModel + shown in File Results card
    - 33 new tests: ExportServiceTests (19) + MainWindowViewModelExportCommandTests (14), all passing
+✅ Undo/Redo for delete operations — Phase 5 Week 4
+   - DeleteFile sends to Recycle Bin (Microsoft.VisualBasic.FileIO.FileSystem) instead of permanent delete
+   - UndoDelete: restores FileEntry at original index; restores removed DuplicateGroups with full file lists
+   - RedoDelete: re-removes from collections (file already in Recycle Bin)
+   - CanUndo / CanRedo bool properties drive button Visibility via BoolToVisibilityConverter
+   - ↩ Undo + ↪ Redo buttons shown in Duplicate Groups card header (hidden when not applicable)
+   - New delete clears redo stack (standard UX convention)
+   - DeleteAction + AffectedGroupSnapshot records capture full pre-delete state
+   - 26 new tests: MainWindowViewModelUndoRedoTests, all passing
 
 ### In Progress / Remaining
 ✅ All Phase 5 Week 2 tasks complete
 ✅ Export to CSV/JSON — Phase 5 Week 3 complete
+✅ Undo/Redo for delete operations — Phase 5 Week 4 complete
 
 ### Phase Status
 ✅ Phase 5 Week 2 — Complete
 ✅ Phase 5 Week 3 — Export Feature Complete
+✅ Phase 5 Week 4 — Undo/Redo Complete
 
 ---
 
@@ -359,6 +372,7 @@ Grid (2 rows)
 - `FileVault.Core/Services/ExportService.cs` — CSV + JSON export implementation
 - `FileVault.Tests/Unit/ExportServiceTests.cs` — 19 export service tests
 - `FileVault.Tests/Unit/MainWindowViewModelExportCommandTests.cs` — 14 export command tests
+- `FileVault.Tests/Unit/MainWindowViewModelUndoRedoTests.cs` — 26 undo/redo tests
 
 ### Modified Files
 - `FileVault.Desktop/MainWindow.xaml` — Bootstrap design + 📁/📄 icon button columns in File Results DataGrid
@@ -372,6 +386,6 @@ Grid (2 rows)
 
 ---
 
-**Last Updated**: Phase 5 Week 3 (Export to CSV/JSON)
-**Status**: Phase 5 Week 3 ✅ Complete
+**Last Updated**: Phase 5 Week 4 (Undo/Redo for Delete)
+**Status**: Phase 5 Week 4 ✅ Complete
 **Build**: ✅ Passing (all tests passing)

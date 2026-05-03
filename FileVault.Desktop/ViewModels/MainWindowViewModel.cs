@@ -7,6 +7,7 @@ using FileVault.Core.Scanning;
 using FileVault.Core.Services;
 using FileVault.Data.Models;
 using FileVault.Data.Repositories;
+using Microsoft.VisualBasic.FileIO;
 
 namespace FileVault.Desktop.ViewModels;
 
@@ -54,6 +55,10 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private ObservableCollection<FileEntry> _fileResults = new();
     private ObservableCollection<DuplicateGroup> _duplicateGroups = new();
     private ObservableCollection<FileEntry> _originalFiles = new();
+    private readonly Stack<DeleteAction> _undoStack = new();
+    private readonly Stack<DeleteAction> _redoStack = new();
+    private bool _canUndo;
+    private bool _canRedo;
 
     /// <summary>
     /// Gets or sets the selected folder path for scanning.
@@ -617,6 +622,35 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public ICommand ExportDuplicatesJsonCommand { get; }
 
+    /// <summary>
+    /// Gets the command to undo the last delete operation.
+    /// Restores the deleted file entry and any removed duplicate groups in memory.
+    /// </summary>
+    public ICommand UndoDeleteCommand { get; private set; } = null!;
+
+    /// <summary>
+    /// Gets the command to redo the last undone delete operation.
+    /// </summary>
+    public ICommand RedoDeleteCommand { get; private set; } = null!;
+
+    /// <summary>
+    /// Gets whether there is a delete action available to undo.
+    /// </summary>
+    public bool CanUndo
+    {
+        get => _canUndo;
+        private set { _canUndo = value; OnPropertyChanged(nameof(CanUndo)); }
+    }
+
+    /// <summary>
+    /// Gets whether there is a delete action available to redo.
+    /// </summary>
+    public bool CanRedo
+    {
+        get => _canRedo;
+        private set { _canRedo = value; OnPropertyChanged(nameof(CanRedo)); }
+    }
+
     private CancellationTokenSource? _scanCancellationTokenSource;
 
     /// <summary>
@@ -687,6 +721,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
         DeleteFileCommand = new RelayCommand(
             param => { if (param is string path) DeleteFile(path); },
             () => true);
+
+        UndoDeleteCommand = new RelayCommand(UndoDelete, () => CanUndo);
+        RedoDeleteCommand = new RelayCommand(RedoDelete, () => CanRedo);
 
         ExportCsvCommand = new RelayCommand(
             async () => await ExportCsvAsync(),
@@ -1323,7 +1360,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Deletes a duplicate file from disk and removes it from results and duplicate groups.
+    /// Deletes a duplicate file by sending it to the Recycle Bin and removes it from
+    /// results and duplicate groups. Pushes a DeleteAction onto the undo stack.
     /// </summary>
     public void DeleteFile(string filePath)
     {
@@ -1332,11 +1370,20 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         try
         {
-            if (File.Exists(filePath))
-                File.Delete(filePath);
+            // Snapshot state before mutating collections
+            var entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
+            var entryIndex = entry != null ? FileResults.IndexOf(entry) : -1;
+
+            var affectedGroups = DuplicateGroups
+                .Where(g => g.Files.Any(f => f.FullPath == filePath))
+                .Select(g => new AffectedGroupSnapshot(g, g.Files.ToList()))
+                .ToList();
+
+            // Send to Recycle Bin so the user can recover the file if needed
+            if (System.IO.File.Exists(filePath))
+                FileSystem.DeleteFile(filePath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
 
             // Remove from FileResults
-            var entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
             if (entry != null)
                 FileResults.Remove(entry);
 
@@ -1354,13 +1401,102 @@ public class MainWindowViewModel : INotifyPropertyChanged
             TotalDuplicateGroups = DuplicateGroups.Count;
             TotalWastedSpaceBytes = DuplicateGroups.Sum(g => g.WastedSpaceBytes);
 
+            // Push undo action — clear redo stack on new delete
+            if (entry != null)
+            {
+                _undoStack.Push(new DeleteAction(entry, entryIndex, affectedGroups, groupsToRemove));
+                _redoStack.Clear();
+                CanUndo = true;
+                CanRedo = false;
+                ((RelayCommand)UndoDeleteCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)RedoDeleteCommand).RaiseCanExecuteChanged();
+            }
+
             var fileName = Path.GetFileName(filePath);
-            StatusMessage = $"Deleted: {fileName}";
+            StatusMessage = $"Deleted: {fileName} (Ctrl+Z to undo)";
         }
         catch (Exception ex)
         {
             StatusMessage = $"Cannot delete file: {ex.Message}";
         }
+    }
+
+    /// <summary>
+    /// Undoes the last delete — restores the file entry and any removed duplicate groups
+    /// in memory (the file itself remains in the Recycle Bin; collections are restored).
+    /// </summary>
+    public void UndoDelete()
+    {
+        if (_undoStack.Count == 0) return;
+
+        var action = _undoStack.Pop();
+
+        // Restore FileEntry at its original index
+        var insertAt = Math.Min(action.OriginalIndex, FileResults.Count);
+        FileResults.Insert(insertAt, action.DeletedEntry);
+
+        // Restore duplicate groups
+        foreach (var snapshot in action.AffectedGroups)
+        {
+            snapshot.Group.Files.Clear();
+            foreach (var f in snapshot.OriginalFiles)
+                snapshot.Group.Files.Add(f);
+
+            if (!DuplicateGroups.Contains(snapshot.Group))
+                DuplicateGroups.Add(snapshot.Group);
+        }
+
+        TotalDuplicateGroups = DuplicateGroups.Count;
+        TotalWastedSpaceBytes = DuplicateGroups.Sum(g => g.WastedSpaceBytes);
+
+        _redoStack.Push(action);
+        CanUndo = _undoStack.Count > 0;
+        CanRedo = true;
+        ((RelayCommand)UndoDeleteCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)RedoDeleteCommand).RaiseCanExecuteChanged();
+
+        var fileName = Path.GetFileName(action.DeletedEntry.FullPath);
+        StatusMessage = $"Undo: restored {fileName}";
+    }
+
+    /// <summary>
+    /// Redoes the last undone delete — removes the entry and groups again from collections
+    /// (file is already in Recycle Bin).
+    /// </summary>
+    public void RedoDelete()
+    {
+        if (_redoStack.Count == 0) return;
+
+        var action = _redoStack.Pop();
+        var filePath = action.DeletedEntry.FullPath;
+
+        // Remove from FileResults
+        var entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
+        if (entry != null)
+            FileResults.Remove(entry);
+
+        // Mutate groups and remove any that drop below 2 files
+        var groupsToRemove = new List<DuplicateGroup>();
+        foreach (var group in DuplicateGroups)
+        {
+            group.Files.RemoveAll(f => f.FullPath == filePath);
+            if (group.Files.Count < 2)
+                groupsToRemove.Add(group);
+        }
+        foreach (var group in groupsToRemove)
+            DuplicateGroups.Remove(group);
+
+        TotalDuplicateGroups = DuplicateGroups.Count;
+        TotalWastedSpaceBytes = DuplicateGroups.Sum(g => g.WastedSpaceBytes);
+
+        _undoStack.Push(action);
+        CanUndo = true;
+        CanRedo = _redoStack.Count > 0;
+        ((RelayCommand)UndoDeleteCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)RedoDeleteCommand).RaiseCanExecuteChanged();
+
+        var fileName = Path.GetFileName(filePath);
+        StatusMessage = $"Redo: deleted {fileName}";
     }
 
     /// <summary>
@@ -1466,6 +1602,21 @@ public class MainWindowViewModel : INotifyPropertyChanged
         return dlg.ShowDialog() == true ? dlg.FileName : null;
     }
 }
+
+/// <summary>
+/// Represents a snapshot of a DuplicateGroup's file list before a delete operation,
+/// used to restore the group during an undo.
+/// </summary>
+internal sealed record AffectedGroupSnapshot(DuplicateGroup Group, List<FileEntry> OriginalFiles);
+
+/// <summary>
+/// Captures all state needed to undo or redo a single file delete operation.
+/// </summary>
+internal sealed record DeleteAction(
+    FileEntry DeletedEntry,
+    int OriginalIndex,
+    List<AffectedGroupSnapshot> AffectedGroups,
+    List<DuplicateGroup> RemovedGroups);
 
 /// <summary>
 /// Simple relay command implementation for MVVM pattern.

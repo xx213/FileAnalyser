@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:FileVault.Desktop"
         xmlns:views="clr-namespace:FileVault.Desktop.Views"
+        xmlns:converters="clr-namespace:FileVault.Desktop.Converters"
         mc:Ignorable="d"
         Title="FileVault - Modern File Analyzer" 
         Height="900" 
@@ -100,6 +101,8 @@
             <Setter Property="Padding" Value="20" />
             <Setter Property="Margin" Value="0,0,0,20" />
         </Style>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
     </Window.Resources>
 
     <Grid>
@@ -437,6 +440,18 @@
                             </StackPanel>
                             <Button Grid.Column="1" Command="{Binding DetectDuplicatesCommand}" Content="Detect Duplicates"
                                     Style="{StaticResource ModernButtonStyle}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Command="{Binding UndoDeleteCommand}" Content="↩ Undo"
+                                        Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0"
+                                        FontSize="13" ToolTip="Undo last delete (file remains in Recycle Bin)"
+                                        Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Button Command="{Binding RedoDeleteCommand}" Content="↪ Redo"
+                                        Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,8,0"
+                                        FontSize="13" ToolTip="Redo last undone delete"
+                                        Visibility="{Binding CanRedo, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Button Command="{Binding DetectDuplicatesCommand}" Content="Detect Duplicates"
+                                        Style="{StaticResource ModernButtonStyle}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Grid>
 
                         <!-- Empty state -->

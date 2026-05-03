@@ -1,7 +1,7 @@
 ﻿# testing.md - FileAnalyser Master Test Register
 
 **Version:** 2.0
-**Last Updated:** June 2025
+**Last Updated:** Phase 5 Week 4 (Undo/Redo)
 **Status:** Active
 **Target Coverage:** 85%+
 **Current Status:** All Tests Passing (100%)
@@ -44,6 +44,7 @@ Rule: Each feature gets tested at all 3 tiers before commit.
 | InverseBoolToVisibilityConverterTests | Unit/ConverterTests.cs | 6 | PASS |
 | ExportServiceTests | Unit/ExportServiceTests.cs | 19 | PASS |
 | MainWindowViewModelExportCommandTests | Unit/MainWindowViewModelExportCommandTests.cs | 14 | PASS |
+| MainWindowViewModelUndoRedoTests | Unit/MainWindowViewModelUndoRedoTests.cs | 26 | PASS |
 | DuplicateGroupsDisplayIntegrationTests | Integration/ | 12 | PASS |
 | RealTimeFileScanIntegrationTests | Integration/ | ~5 | PASS |
 | MainWindowViewModelIntegrationTests | Integration/ | ~5 | PASS |
@@ -55,6 +56,7 @@ By Layer:
 - FileVault.Data (Repositories):   22 tests
 - FileVault.Desktop (Converters):  13 tests
 - FileVault.Core (Export):         19 tests
+- FileVault.Desktop (Undo/Redo):   26 tests
 
 ---
 
@@ -143,6 +145,7 @@ Uses RelativeSource AncestorType=DataGrid binding pattern to escape row DataCont
 | FileVault.Tests/Unit/ConverterTests.cs | Converter | BoolToVisibility converters |
 | FileVault.Tests/Unit/ExportServiceTests.cs | Service | Export CSV/JSON |
 | FileVault.Tests/Unit/MainWindowViewModelExportCommandTests.cs | ViewModel | Export commands |
+| FileVault.Tests/Unit/MainWindowViewModelUndoRedoTests.cs | ViewModel | Undo/Redo delete |
 | FileVault.Tests/Integration/DuplicateGroupsDisplayIntegrationTests.cs | Integration | Duplicate display |
 | FileVault.Tests/Integration/RealTimeFileScanIntegrationTests.cs | Integration | Scan streaming |
 | FileVault.Tests/Integration/MainWindowViewModelIntegrationTests.cs | Integration | ViewModel + real services |
@@ -225,3 +228,44 @@ Uses TestableViewModel subclass that overrides PromptSaveFilePath to avoid showi
 | ExportDuplicatesJsonAsync_SetsStatusMessage_OnSuccess | StatusMessage contains filename |
 
 14/14 PASS
+
+---
+
+### MainWindowViewModelUndoRedoTests (26 tests)
+
+File: FileVault.Tests/Unit/MainWindowViewModelUndoRedoTests.cs
+
+Tests Undo/Redo for delete operations: UndoDeleteCommand, RedoDeleteCommand, CanUndo, CanRedo,
+collection restoration, index preservation, multi-delete, redo stack clearing.
+Uses non-existent file paths so no disk I/O is needed (File.Exists returns false → OS delete skipped).
+
+| Test | Purpose |
+|---|---|
+| UndoDeleteCommand_IsNotNull | Property exposed on ViewModel |
+| RedoDeleteCommand_IsNotNull | Property exposed on ViewModel |
+| CanUndo_IsFalse_OnStartup | No undo available at launch |
+| CanRedo_IsFalse_OnStartup | No redo available at launch |
+| UndoDeleteCommand_CannotExecute_OnStartup | CanExecute=false before any delete |
+| RedoDeleteCommand_CannotExecute_OnStartup | CanExecute=false before any delete |
+| DeleteFile_NonExistent_RemovesEntryFromFileResults | Collection mutation works without real file |
+| DeleteFile_SetsCanUndo_True | CanUndo becomes true after delete |
+| DeleteFile_SetsCanRedo_False | CanRedo stays false after new delete |
+| DeleteFile_StatusMessage_ContainsUndo | Status hints at Ctrl+Z |
+| DeleteFile_GroupDropsBelowTwo_RemovesGroup | Group removed when only 1 file remains |
+| UndoDelete_RestoresEntryToFileResults | File reappears in FileResults |
+| UndoDelete_RestoresRemovedDuplicateGroup | Group reappears with full file list |
+| UndoDelete_SetsCanRedo_True | CanRedo becomes true after undo |
+| UndoDelete_SetsCanUndo_FalseWhenStackEmpty | CanUndo=false after last undo |
+| UndoDelete_StatusMessage_ContainsRestoredFilename | Status confirms restoration |
+| UndoDelete_RestoresEntryAtOriginalIndex | Middle-file restored to correct index |
+| UndoDelete_UpdatesTotals | TotalDuplicateGroups recalculated |
+| RedoDelete_RemovesEntryAgain | File disappears again after redo |
+| RedoDelete_SetsCanUndo_True | CanUndo=true after redo |
+| RedoDelete_SetsCanRedo_FalseWhenStackEmpty | CanRedo=false after last redo |
+| RedoDelete_StatusMessage_ContainsFilename | Status confirms redo |
+| MultipleDeletes_CanUndoAll | Full undo of two consecutive deletes |
+| NewDelete_ClearsRedoStack | New delete wipes redo history |
+| UndoDelete_WhenStackEmpty_DoesNothing | No-op guard |
+| RedoDelete_WhenStackEmpty_DoesNothing | No-op guard |
+
+26/26 PASS
