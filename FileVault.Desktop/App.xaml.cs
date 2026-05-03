@@ -55,6 +55,7 @@ public partial class App : Application
         services.AddScoped<IFileOpenService, FileOpenService>();
         services.AddScoped<IFileAnalysisService, FileAnalysisService>();
         services.AddScoped<IFilterService, FilterService>();
+        services.AddScoped<IExportService, ExportService>();
 
         // Register ViewModels
         services.AddScoped<MainWindowViewModel>();

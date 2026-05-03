@@ -42,6 +42,8 @@ Rule: Each feature gets tested at all 3 tiers before commit.
 | ScanJobRepositoryTests | Unit/ScanJobRepositoryTests.cs | 12 | PASS |
 | BoolToVisibilityConverterTests | Unit/ConverterTests.cs | 7 | PASS |
 | InverseBoolToVisibilityConverterTests | Unit/ConverterTests.cs | 6 | PASS |
+| ExportServiceTests | Unit/ExportServiceTests.cs | 19 | PASS |
+| MainWindowViewModelExportCommandTests | Unit/MainWindowViewModelExportCommandTests.cs | 14 | PASS |
 | DuplicateGroupsDisplayIntegrationTests | Integration/ | 12 | PASS |
 | RealTimeFileScanIntegrationTests | Integration/ | ~5 | PASS |
 | MainWindowViewModelIntegrationTests | Integration/ | ~5 | PASS |
@@ -49,9 +51,10 @@ Rule: Each feature gets tested at all 3 tiers before commit.
 By Layer:
 
 - FileVault.Core (Services):      ~70 tests
-- FileVault.Desktop (ViewModel): ~108 tests
+- FileVault.Desktop (ViewModel): ~122 tests
 - FileVault.Data (Repositories):   22 tests
 - FileVault.Desktop (Converters):  13 tests
+- FileVault.Core (Export):         19 tests
 
 ---
 
@@ -138,6 +141,8 @@ Uses RelativeSource AncestorType=DataGrid binding pattern to escape row DataCont
 | FileVault.Tests/Unit/FileEntryRepositoryTests.cs | Repository | CRUD FileEntry |
 | FileVault.Tests/Unit/ScanJobRepositoryTests.cs | Repository | CRUD ScanJob |
 | FileVault.Tests/Unit/ConverterTests.cs | Converter | BoolToVisibility converters |
+| FileVault.Tests/Unit/ExportServiceTests.cs | Service | Export CSV/JSON |
+| FileVault.Tests/Unit/MainWindowViewModelExportCommandTests.cs | ViewModel | Export commands |
 | FileVault.Tests/Integration/DuplicateGroupsDisplayIntegrationTests.cs | Integration | Duplicate display |
 | FileVault.Tests/Integration/RealTimeFileScanIntegrationTests.cs | Integration | Scan streaming |
 | FileVault.Tests/Integration/MainWindowViewModelIntegrationTests.cs | Integration | ViewModel + real services |
@@ -158,5 +163,65 @@ Uses RelativeSource AncestorType=DataGrid binding pattern to escape row DataCont
 File: FileVault.Tests/UI/MainWindowViewModelTests.cs
 
 Tests KeepFileCommand, ProtectFileCommand, and DeleteFileCommand - the action buttons wired to Keep/Protect/Delete in DuplicateGroupDetailControl.
+
+14/14 PASS
+
+---
+
+### ExportServiceTests (19 tests)
+
+File: FileVault.Tests/Unit/ExportServiceTests.cs
+
+Tests ExportService CSV/JSON output correctness with real temp files.
+
+| Test | Purpose |
+|---|---|
+| ExportToCsvAsync_WritesHeaderRow | Header row matches spec columns |
+| ExportToCsvAsync_EmptyCollection_OnlyHeader | No data rows when collection empty |
+| ExportToCsvAsync_SingleFile_WritesDataRow | Header + 1 data row |
+| ExportToCsvAsync_FileNameWithComma_IsQuoted | CSV quoting for comma in field |
+| ExportToCsvAsync_FileNameWithQuote_IsEscaped | CSV double-quote escaping |
+| ExportToCsvAsync_MultipleFiles_CorrectRowCount | Header + N rows |
+| ExportToCsvAsync_NullOrEmptyPath_Throws | ArgumentException on empty path |
+| ExportToCsvAsync_CancellationRequested_Throws | OperationCanceledException propagates |
+| ExportToJsonAsync_EmptyCollection_WritesEmptyArray | Root element is empty JSON array |
+| ExportToJsonAsync_SingleFile_CorrectProperties | FileName, SizeBytes, FileType, DirectoryPath present |
+| ExportToJsonAsync_MultipleFiles_CorrectCount | Array length matches input count |
+| ExportToJsonAsync_NullOrEmptyPath_Throws | ArgumentException on empty path |
+| ExportDuplicatesToJsonAsync_EmptyCollection_WritesEmptyArray | Empty array for no groups |
+| ExportDuplicatesToJsonAsync_SingleGroup_CorrectProperties | FileHash, FileSizeBytes, FileCount, DuplicateFilePaths |
+| ExportDuplicatesToJsonAsync_WastedSpace_IsCorrect | WastedSpaceBytes is non-negative |
+| ExportDuplicatesToJsonAsync_NullOrEmptyPath_Throws | ArgumentException on empty path |
+
+19/19 PASS
+
+---
+
+### MainWindowViewModelExportCommandTests (14 tests)
+
+File: FileVault.Tests/Unit/MainWindowViewModelExportCommandTests.cs
+
+Tests ExportCsvCommand, ExportJsonCommand, ExportDuplicatesJsonCommand on ViewModel.
+Uses TestableViewModel subclass that overrides PromptSaveFilePath to avoid showing a dialog.
+
+| Test | Purpose |
+|---|---|
+| ExportCsvCommand_IsNotNull | Property exposed on ViewModel |
+| ExportCsvCommand_CannotExecute_WhenNoFiles | Disabled with empty FileResults |
+| ExportCsvCommand_CanExecute_WhenFilesExist | Enabled when FileResults has entries |
+| ExportCsvCommand_CallsExportService_WhenFilesExistAndPathSelected | Delegates to IExportService.ExportToCsvAsync |
+| ExportCsvAsync_WhenDialogCancelled_DoesNotCallService | Null path → no service call |
+| ExportCsvAsync_SetsStatusMessage_OnSuccess | StatusMessage contains filename |
+| ExportCsvAsync_SetsStatusMessage_OnServiceException | StatusMessage contains "Export failed" and error message |
+| ExportJsonCommand_IsNotNull | Property exposed on ViewModel |
+| ExportJsonCommand_CannotExecute_WhenNoFiles | Disabled with empty FileResults |
+| ExportJsonAsync_CallsExportService_WhenFilesExistAndPathSelected | Delegates to IExportService.ExportToJsonAsync |
+| ExportJsonAsync_WhenDialogCancelled_DoesNotCallService | Null path → no service call |
+| ExportDuplicatesJsonCommand_IsNotNull | Property exposed on ViewModel |
+| ExportDuplicatesJsonCommand_CannotExecute_WhenNoDuplicates | Disabled with empty DuplicateGroups |
+| ExportDuplicatesJsonCommand_CanExecute_WhenDuplicatesExist | Enabled when DuplicateGroups has entries |
+| ExportDuplicatesJsonAsync_CallsExportService | Delegates to IExportService.ExportDuplicatesToJsonAsync |
+| ExportDuplicatesJsonAsync_WhenDialogCancelled_DoesNotCallService | Null path → no service call |
+| ExportDuplicatesJsonAsync_SetsStatusMessage_OnSuccess | StatusMessage contains filename |
 
 14/14 PASS

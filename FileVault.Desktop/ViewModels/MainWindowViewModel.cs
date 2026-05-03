@@ -23,6 +23,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private readonly IFileOpenService _fileOpenService;
     private readonly IFileAnalysisService _fileAnalysisService;
     private readonly IFilterService _filterService;
+    private readonly IExportService _exportService;
 
     private string _folderPath = string.Empty;
     private string _statusMessage = "Ready to scan";
@@ -601,6 +602,21 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public ICommand DeleteFileCommand { get; }
 
+    /// <summary>
+    /// Gets the command to export file results to a CSV file.
+    /// </summary>
+    public ICommand ExportCsvCommand { get; }
+
+    /// <summary>
+    /// Gets the command to export file results to a JSON file.
+    /// </summary>
+    public ICommand ExportJsonCommand { get; }
+
+    /// <summary>
+    /// Gets the command to export duplicate groups to a JSON file.
+    /// </summary>
+    public ICommand ExportDuplicatesJsonCommand { get; }
+
     private CancellationTokenSource? _scanCancellationTokenSource;
 
     /// <summary>
@@ -613,7 +629,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
         IDuplicateDetectionService duplicateDetectionService,
         IFileOpenService fileOpenService,
         IFileAnalysisService fileAnalysisService,
-        IFilterService filterService)
+        IFilterService filterService,
+        IExportService? exportService = null)
     {
         _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
         _fileEntryRepository = fileEntryRepository ?? throw new ArgumentNullException(nameof(fileEntryRepository));
@@ -622,6 +639,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         _fileOpenService = fileOpenService ?? throw new ArgumentNullException(nameof(fileOpenService));
         _fileAnalysisService = fileAnalysisService ?? throw new ArgumentNullException(nameof(fileAnalysisService));
         _filterService = filterService ?? throw new ArgumentNullException(nameof(filterService));
+        _exportService = exportService ?? new ExportService();
 
         // Initialize database info
         InitializeDatabaseInfo();
@@ -636,6 +654,13 @@ public class MainWindowViewModel : INotifyPropertyChanged
             ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ApplyFiltersCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)ExportCsvCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)ExportJsonCommand).RaiseCanExecuteChanged();
+        };
+
+        _duplicateGroups.CollectionChanged += (_, _) =>
+        {
+            ((RelayCommand)ExportDuplicatesJsonCommand).RaiseCanExecuteChanged();
         };
         ToggleAdvancedOptionsCommand = new RelayCommand(() => ShowAdvancedDuplicateOptions = !ShowAdvancedDuplicateOptions);
         ToggleAdvancedStatisticsCommand = new RelayCommand(() => ShowAdvancedStatistics = !ShowAdvancedStatistics);
@@ -662,6 +687,18 @@ public class MainWindowViewModel : INotifyPropertyChanged
         DeleteFileCommand = new RelayCommand(
             param => { if (param is string path) DeleteFile(path); },
             () => true);
+
+        ExportCsvCommand = new RelayCommand(
+            async () => await ExportCsvAsync(),
+            () => FileResults.Count > 0 && !IsScanning);
+
+        ExportJsonCommand = new RelayCommand(
+            async () => await ExportJsonAsync(),
+            () => FileResults.Count > 0 && !IsScanning);
+
+        ExportDuplicatesJsonCommand = new RelayCommand(
+            async () => await ExportDuplicatesJsonAsync(),
+            () => DuplicateGroups.Count > 0 && !IsScanning);
     }
 
     /// <summary>
@@ -1346,6 +1383,87 @@ public class MainWindowViewModel : INotifyPropertyChanged
             () => OpenFileFolder(filePath),
             () => _fileOpenService.CanOpenFile(filePath)
         );
+    }
+
+    /// <summary>
+    /// Prompts user for a save path and exports FileResults to CSV.
+    /// </summary>
+    public async Task ExportCsvAsync()
+    {
+        if (FileResults.Count == 0) return;
+
+        var path = PromptSaveFilePath("CSV Files (*.csv)|*.csv", "FileVault-Export.csv");
+        if (string.IsNullOrEmpty(path)) return;
+
+        try
+        {
+            StatusMessage = "Exporting to CSV…";
+            await _exportService.ExportToCsvAsync(FileResults, path);
+            StatusMessage = $"Exported {FileResults.Count} files to {System.IO.Path.GetFileName(path)}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Export failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Prompts user for a save path and exports FileResults to JSON.
+    /// </summary>
+    public async Task ExportJsonAsync()
+    {
+        if (FileResults.Count == 0) return;
+
+        var path = PromptSaveFilePath("JSON Files (*.json)|*.json", "FileVault-Export.json");
+        if (string.IsNullOrEmpty(path)) return;
+
+        try
+        {
+            StatusMessage = "Exporting to JSON…";
+            await _exportService.ExportToJsonAsync(FileResults, path);
+            StatusMessage = $"Exported {FileResults.Count} files to {System.IO.Path.GetFileName(path)}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Export failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Prompts user for a save path and exports DuplicateGroups to JSON.
+    /// </summary>
+    public async Task ExportDuplicatesJsonAsync()
+    {
+        if (DuplicateGroups.Count == 0) return;
+
+        var path = PromptSaveFilePath("JSON Files (*.json)|*.json", "FileVault-Duplicates.json");
+        if (string.IsNullOrEmpty(path)) return;
+
+        try
+        {
+            StatusMessage = "Exporting duplicates to JSON…";
+            await _exportService.ExportDuplicatesToJsonAsync(DuplicateGroups, path);
+            StatusMessage = $"Exported {DuplicateGroups.Count} duplicate groups to {System.IO.Path.GetFileName(path)}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Export failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Shows a SaveFileDialog and returns the chosen path, or null if cancelled.
+    /// Virtual to allow override in tests.
+    /// </summary>
+    protected virtual string? PromptSaveFilePath(string filter, string defaultName)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter     = filter,
+            FileName   = defaultName,
+            DefaultExt = System.IO.Path.GetExtension(defaultName)
+        };
+        return dlg.ShowDialog() == true ? dlg.FileName : null;
     }
 }
 

@@ -191,6 +191,9 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 | KeepFileCommand | ✅ Working | Keep button on original file in DuplicateGroupDetailControl | Always enabled; accepts CommandParameter string (FullPath) |
 | ProtectFileCommand | ✅ Working | Protect button on original file in DuplicateGroupDetailControl | Always enabled; accepts CommandParameter string (FullPath) |
 | DeleteFileCommand | ✅ Working | Delete button on each duplicate file in DuplicateGroupDetailControl | Always enabled; accepts CommandParameter string (FullPath); removes from FileResults + DuplicateGroups |
+| ExportCsvCommand | ✅ Working | Export CSV button in File Results card | FileResults.Count > 0 && !IsScanning; prompts SaveFileDialog |
+| ExportJsonCommand | ✅ Working | Export JSON button in File Results card | FileResults.Count > 0 && !IsScanning; prompts SaveFileDialog |
+| ExportDuplicatesJsonCommand | ✅ Working | Export Duplicates JSON button in File Results card | DuplicateGroups.Count > 0 && !IsScanning; prompts SaveFileDialog |
 
 ---
 
@@ -245,6 +248,7 @@ Grid (2 rows)
 - `IDuplicateDetectionService`: Detects duplicate files
 - `IFileAnalysisService`: Analyzes file statistics
 - `IFilterService`: Filters file results
+- `IExportService`: Exports FileResults to CSV/JSON and DuplicateGroups to JSON
 
 ---
 
@@ -282,7 +286,7 @@ Grid (2 rows)
 - Keyboard shortcuts
 - Drag-and-drop folder selection
 - Context menus for file operations
-- Export results to CSV/JSON
+- ~~Export results to CSV/JSON~~ ✅ Complete
 - Undo/Redo for delete operations
 
 ---
@@ -327,12 +331,21 @@ Grid (2 rows)
    - ViewModel + FilterService pipeline: MinSize, DateRange, CloudOnly, ClearFilters, FilterSummary
    - Duplicate group actions: Delete removes entry+group, 3-file group, totals updated, Keep/Protect leave collections intact
    - Full pipeline (real temp files): scan → filter by extension, scan → filter by size
+✅ Export to CSV/JSON — ExportService + 3 export commands on ViewModel
+   - ExportToCsvAsync: header row + CSV-escaped rows (handles commas, quotes, newlines in fields)
+   - ExportToJsonAsync: JSON array of FileExportRecord objects (indented)
+   - ExportDuplicatesToJsonAsync: JSON array of DuplicateGroupExportRecord (hash, size, wasted, paths)
+   - PromptSaveFilePath virtual — overrideable in tests (no dialog in test runs)
+   - ExportCsvCommand, ExportJsonCommand, ExportDuplicatesJsonCommand wired in ViewModel + shown in File Results card
+   - 33 new tests: ExportServiceTests (19) + MainWindowViewModelExportCommandTests (14), all passing
 
 ### In Progress / Remaining
 ✅ All Phase 5 Week 2 tasks complete
+✅ Export to CSV/JSON — Phase 5 Week 3 complete
 
 ### Phase Status
 ✅ Phase 5 Week 2 — Complete
+✅ Phase 5 Week 3 — Export Feature Complete
 
 ---
 
@@ -342,6 +355,10 @@ Grid (2 rows)
 - `FileVault.Desktop/Views/DuplicateGroupDetailControl.xaml` (412 lines)
 - `FileVault.Desktop/Views/DuplicateGroupDetailControl.xaml.cs` (36 lines)
 - `FileVault.Desktop/Converters/BoolToVisibilityConverter.cs` (49 lines)
+- `FileVault.Core/Services/IExportService.cs` — export service contract (3 async methods)
+- `FileVault.Core/Services/ExportService.cs` — CSV + JSON export implementation
+- `FileVault.Tests/Unit/ExportServiceTests.cs` — 19 export service tests
+- `FileVault.Tests/Unit/MainWindowViewModelExportCommandTests.cs` — 14 export command tests
 
 ### Modified Files
 - `FileVault.Desktop/MainWindow.xaml` — Bootstrap design + 📁/📄 icon button columns in File Results DataGrid
@@ -355,6 +372,6 @@ Grid (2 rows)
 
 ---
 
-**Last Updated**: Phase 5 Week 2 Part 6 (End-to-End Integration Tests)
-**Status**: Phase 5 Week 2 ✅ Complete
+**Last Updated**: Phase 5 Week 3 (Export to CSV/JSON)
+**Status**: Phase 5 Week 3 ✅ Complete
 **Build**: ✅ Passing (all tests passing)
