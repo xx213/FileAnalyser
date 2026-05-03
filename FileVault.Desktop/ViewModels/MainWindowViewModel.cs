@@ -118,6 +118,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 ((RelayCommand)StartScanCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)CancelScanCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
             }
         }
     }
@@ -599,6 +600,13 @@ public class MainWindowViewModel : INotifyPropertyChanged
         StartScanCommand = new RelayCommand(async () => await StartScanAsync(), CanStartScan);
         CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
         DetectDuplicatesCommand = new RelayCommand(async () => await DetectDuplicatesAsync(), () => FileResults.Count > 0 && !IsScanning);
+
+        _fileResults.CollectionChanged += (_, _) =>
+        {
+            ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)ApplyFiltersCommand).RaiseCanExecuteChanged();
+        };
         ToggleAdvancedOptionsCommand = new RelayCommand(() => ShowAdvancedDuplicateOptions = !ShowAdvancedDuplicateOptions);
         ToggleAdvancedStatisticsCommand = new RelayCommand(() => ShowAdvancedStatistics = !ShowAdvancedStatistics);
         ApplyFiltersCommand = new RelayCommand(async () => await ApplyFiltersAsync(), () => FileResults.Count > 0);

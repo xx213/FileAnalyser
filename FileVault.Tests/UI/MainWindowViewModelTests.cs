@@ -1371,3 +1371,173 @@ public class MainWindowViewModelDuplicateDisplayTests
         Assert.Equal(0, vm.TotalWastedSpaceBytes);
     }
 }
+
+/// <summary>
+/// Tests for the Detect Duplicates button enable/disable rules:
+/// - Disabled when no files exist
+/// - Enabled when files exist and not scanning
+/// - Disabled while a scan is in progress
+/// - CanExecute re-evaluated automatically when FileResults changes or IsScanning changes
+/// </summary>
+public class DetectDuplicatesCommandEnableTests
+{
+    private readonly Mock<IFileScanner> _mockFileScanner;
+    private readonly Mock<IFileEntryRepository> _mockFileEntryRepo;
+    private readonly Mock<IScanJobRepository> _mockScanJobRepo;
+    private readonly Mock<IDuplicateDetectionService> _mockDuplicateService;
+
+    public DetectDuplicatesCommandEnableTests()
+    {
+        _mockFileScanner = new Mock<IFileScanner>();
+        _mockFileEntryRepo = new Mock<IFileEntryRepository>();
+        _mockScanJobRepo = new Mock<IScanJobRepository>();
+        _mockDuplicateService = new Mock<IDuplicateDetectionService>();
+    }
+
+    private MainWindowViewModel CreateViewModel() =>
+        new MainWindowViewModel(
+            _mockFileScanner.Object,
+            _mockFileEntryRepo.Object,
+            _mockScanJobRepo.Object,
+            _mockDuplicateService.Object,
+            new Mock<IFileOpenService>().Object,
+            new Mock<IFileAnalysisService>().Object,
+            new Mock<IFilterService>().Object);
+
+    // ── Initial state ────────────────────────────────────────────────────────
+
+    [Fact]
+    public void DetectDuplicatesCommand_InitialState_IsDisabled()
+    {
+        var vm = CreateViewModel();
+
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    // ── FileResults collection changes ───────────────────────────────────────
+
+    [Fact]
+    public void DetectDuplicatesCommand_AfterFileAdded_BecomesEnabled()
+    {
+        var vm = CreateViewModel();
+
+        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+
+        Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_AfterAllFilesRemoved_BecomesDisabled()
+    {
+        var vm = CreateViewModel();
+        var entry = new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" };
+        vm.FileResults.Add(entry);
+        Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
+
+        vm.FileResults.Remove(entry);
+
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_CanExecuteChangedFired_WhenFileAdded()
+    {
+        var vm = CreateViewModel();
+        var fired = false;
+        vm.DetectDuplicatesCommand.CanExecuteChanged += (_, _) => fired = true;
+
+        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+
+        Assert.True(fired);
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_CanExecuteChangedFired_WhenFileRemoved()
+    {
+        var vm = CreateViewModel();
+        var entry = new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" };
+        vm.FileResults.Add(entry);
+
+        var fired = false;
+        vm.DetectDuplicatesCommand.CanExecuteChanged += (_, _) => fired = true;
+
+        vm.FileResults.Remove(entry);
+
+        Assert.True(fired);
+    }
+
+    // ── IsScanning state changes ─────────────────────────────────────────────
+
+    [Fact]
+    public void DetectDuplicatesCommand_WhenScanningStarts_BecomesDisabled()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
+
+        vm.IsScanning = true;
+
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_WhenScanningEnds_BecomesEnabledAgain()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.IsScanning = true;
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+
+        vm.IsScanning = false;
+
+        Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_CanExecuteChangedFired_WhenIsScanningChanges()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+
+        var fired = false;
+        vm.DetectDuplicatesCommand.CanExecuteChanged += (_, _) => fired = true;
+
+        vm.IsScanning = true;
+
+        Assert.True(fired);
+    }
+
+    // ── Combined edge cases ──────────────────────────────────────────────────
+
+    [Fact]
+    public void DetectDuplicatesCommand_NoFiles_AndScanning_IsDisabled()
+    {
+        var vm = CreateViewModel();
+        vm.IsScanning = true;
+
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_MultipleFiles_NotScanning_IsEnabled()
+    {
+        var vm = CreateViewModel();
+        for (var i = 1; i <= 5; i++)
+            vm.FileResults.Add(new FileEntry { FileName = $"f{i}.jpg", FullPath = $@"C:\f{i}.jpg" });
+
+        Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_AfterClearResults_IsDisabled()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
+
+        ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+        vm.ClearResultsCommand.Execute(null);
+
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+}

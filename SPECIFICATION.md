@@ -95,6 +95,8 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 - Clean borders and gridlines
 
 **Duplicate Groups Card**
+- Header row: title + subtitle (left) and **Detect Duplicates button** (right, `ModernButtonStyle`)
+- Button enabled only when `FileResults.Count > 0 && !IsScanning`; greyed out otherwise
 - Displays detected duplicate groups using `DuplicateGroupDetailControl` (one per group)
 - Empty state: shows "No duplicates found yet. Run 'Detect Duplicates' after scanning." when `TotalDuplicateGroups == 0`
 - Each group rendered by `DuplicateGroupDetailControl` with `DataContext="{Binding}"` (not the DependencyProperty)
@@ -139,9 +141,12 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 
 ✅ **Detect Duplicates Button**
 - Command: `DetectDuplicatesCommand`
-- Can Execute: FileResults.Count > 0 AND NOT IsScanning
-- Updates: DuplicateGroups, OriginalFiles collections
-- Shows: Duplicate statistics in statistics card
+- **Location**: Duplicate Groups card header (right-aligned), NOT in Scan Operations
+- Can Execute: `FileResults.Count > 0 AND NOT IsScanning`
+- Disabled (greyed out) on startup and after Clear Results (no files)
+- Disabled while a scan is running
+- Re-enabled automatically when files are added (`FileResults.CollectionChanged`) or scan ends (`IsScanning = false`)
+- Updates: `DuplicateGroups`, `OriginalFiles` collections, `TotalDuplicateGroups`, `TotalWastedSpaceBytes`
 
 ✅ **Statistics Display**
 - Files Found: Total files discovered in scan
@@ -162,7 +167,7 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 | SelectFolderCommand | ✅ Working | Browse Folder Button | Always enabled |
 | StartScanCommand | ✅ Working | Start Scan Button | !IsScanning && FolderPath valid && Directory exists |
 | CancelScanCommand | ✅ Working | Cancel Button | IsScanning == true |
-| DetectDuplicatesCommand | ✅ Working | Detect Duplicates Button | FileResults.Count > 0 && !IsScanning |
+| DetectDuplicatesCommand | ✅ Working | Detect Duplicates Button (Duplicate Groups card) | FileResults.Count > 0 && !IsScanning; CanExecuteChanged fired by FileResults.CollectionChanged and IsScanning changes |
 | ClearResultsCommand | ✅ Working | Clear Results Button | FileResults.Count > 0 && !IsScanning |
 | ApplyFiltersCommand | ✅ Working | Apply Button (File Results) | FileResults.Count > 0 |
 | ClearFiltersCommand | ✅ Working | Clear Button (File Results) | Always enabled |
