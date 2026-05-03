@@ -568,29 +568,65 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Selects a folder for scanning using a simple folder path input.
-    /// For now, uses manual entry. In production, would use native folder picker.
+    /// Selects a folder for scanning using a simple input dialog.
     /// </summary>
     private void SelectFolder()
     {
-        // Create a simple input dialog for folder selection
-        var folderPath = Microsoft.VisualBasic.Interaction.InputBox(
-            "Enter the folder path to scan:",
-            "Select Folder",
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-
-        if (!string.IsNullOrWhiteSpace(folderPath))
+        try
         {
-            if (Directory.Exists(folderPath))
+            var folderPath = PromptForFolder();
+
+            if (!string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
             {
                 FolderPath = folderPath;
                 StatusMessage = $"Selected: {folderPath}";
             }
-            else
+            else if (!string.IsNullOrWhiteSpace(folderPath))
             {
                 StatusMessage = $"Invalid folder path: {folderPath}";
             }
         }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error selecting folder: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Prompts user for a folder path.
+    /// </summary>
+    private string? PromptForFolder()
+    {
+        try
+        {
+            // Try to use reflection-based FolderBrowserDialog
+            var formType = Type.GetType("System.Windows.Forms.FolderBrowserDialog, System.Windows.Forms");
+            if (formType != null)
+            {
+                dynamic dialog = Activator.CreateInstance(formType)!;
+                dialog.Description = "Select a folder to scan for files";
+                dialog.ShowNewFolderButton = false;
+
+                // ShowDialog returns DialogResult which is enum: Cancel=0, None=0, OK=1, Yes=6
+                int result = dialog.ShowDialog();
+                if (result == 1) // OK
+                {
+                    return dialog.SelectedPath;
+                }
+                return null;
+            }
+        }
+        catch
+        {
+            // Ignored
+        }
+
+        // Fallback: use InputBox from VisualBasic
+        var path = Microsoft.VisualBasic.Interaction.InputBox(
+            "Enter folder path to scan:",
+            "Select Folder",
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        return string.IsNullOrWhiteSpace(path) ? null : path;
     }
 
     /// <summary>
