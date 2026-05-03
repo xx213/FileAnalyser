@@ -3,9 +3,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:converters="clr-namespace:FileVault.Desktop.Converters"
              mc:Ignorable="d"
              d:DesignHeight="300" d:DesignWidth="600">
-    
+
+    <UserControl.Resources>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
+    </UserControl.Resources>
+
     <Grid Background="#FAFAFA">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -68,8 +74,12 @@
                         </Grid>
 
                         <StackPanel Grid.Row="2" Orientation="Horizontal" Height="32">
-                            <Button Content="Keep" Padding="12,6" Background="#4CAF50" Foreground="White" BorderThickness="0" FontSize="10" Margin="0,0,8,0" Cursor="Hand" />
-                            <Button Content="Protect" Padding="12,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Cursor="Hand" />
+                            <Button Content="Keep" Padding="12,6" Background="#4CAF50" Foreground="White" BorderThickness="0" FontSize="10" Margin="0,0,8,0" Cursor="Hand"
+                                    Command="{Binding DataContext.KeepFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding OriginalFile.FullPath}" />
+                            <Button Content="Protect" Padding="12,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Cursor="Hand"
+                                    Command="{Binding DataContext.ProtectFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding OriginalFile.FullPath}" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -123,8 +133,15 @@
                                     <StackPanel Grid.Row="2" Orientation="Horizontal" Height="32">
                                         <CheckBox VerticalAlignment="Center" Margin="0,0,8,0" />
                                         <TextBlock Text="Delete" VerticalAlignment="Center" FontSize="10" Foreground="#D32F2F" Margin="0,0,15,0" />
-                                        <Button Content="Open" Padding="10,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Margin="0,0,8,0" Cursor="Hand" />
-                                        <Button Content="Open Folder" Padding="10,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Cursor="Hand" />
+                                        <Button Content="Open" Padding="10,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Margin="0,0,8,0" Cursor="Hand"
+                                                Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding FullPath}" />
+                                        <Button Content="Open Folder" Padding="10,6" Background="#5E81AC" Foreground="White" BorderThickness="0" FontSize="10" Margin="0,0,8,0" Cursor="Hand"
+                                                Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding FullPath}" />
+                                        <Button Content="Delete" Padding="10,6" Background="#DC3545" Foreground="White" BorderThickness="0" FontSize="10" Cursor="Hand"
+                                                Command="{Binding DataContext.DeleteFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding FullPath}" />
                                     </StackPanel>
                                 </Grid>
                             </Border>

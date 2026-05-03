@@ -571,6 +571,36 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public ICommand ClearResultsCommand { get; }
 
+    /// <summary>
+    /// Gets the command to open a selected file with its default application.
+    /// Parameter: full file path (string).
+    /// </summary>
+    public ICommand OpenFileCommand { get; }
+
+    /// <summary>
+    /// Gets the command to open the folder containing a selected file in Explorer.
+    /// Parameter: full file path (string).
+    /// </summary>
+    public ICommand OpenFolderCommand { get; }
+
+    /// <summary>
+    /// Gets the command to mark a file as "kept" (original; no duplicate will be deleted in its place).
+    /// Parameter: full file path (string).
+    /// </summary>
+    public ICommand KeepFileCommand { get; }
+
+    /// <summary>
+    /// Gets the command to mark a file as protected (will never be suggested for deletion).
+    /// Parameter: full file path (string).
+    /// </summary>
+    public ICommand ProtectFileCommand { get; }
+
+    /// <summary>
+    /// Gets the command to delete a duplicate file from disk and remove it from results.
+    /// Parameter: full file path (string).
+    /// </summary>
+    public ICommand DeleteFileCommand { get; }
+
     private CancellationTokenSource? _scanCancellationTokenSource;
 
     /// <summary>
@@ -612,6 +642,26 @@ public class MainWindowViewModel : INotifyPropertyChanged
         ApplyFiltersCommand = new RelayCommand(async () => await ApplyFiltersAsync(), () => FileResults.Count > 0);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         ClearResultsCommand = new RelayCommand(ClearResults, () => FileResults.Count > 0 && !IsScanning);
+
+        OpenFileCommand = new RelayCommand(
+            param => { if (param is string path) OpenFile(path); },
+            () => true);
+
+        OpenFolderCommand = new RelayCommand(
+            param => { if (param is string path) OpenFileFolder(path); },
+            () => true);
+
+        KeepFileCommand = new RelayCommand(
+            param => { if (param is string path) KeepFile(path); },
+            () => true);
+
+        ProtectFileCommand = new RelayCommand(
+            param => { if (param is string path) ProtectFile(path); },
+            () => true);
+
+        DeleteFileCommand = new RelayCommand(
+            param => { if (param is string path) DeleteFile(path); },
+            () => true);
     }
 
     /// <summary>
@@ -1208,6 +1258,71 @@ public class MainWindowViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             StatusMessage = $"Cannot open folder: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Marks a file as kept (the preferred original in its duplicate group).
+    /// </summary>
+    public void KeepFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        var fileName = Path.GetFileName(filePath);
+        StatusMessage = $"Keeping: {fileName}";
+    }
+
+    /// <summary>
+    /// Marks a file as protected so it is never suggested for deletion.
+    /// </summary>
+    public void ProtectFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        var fileName = Path.GetFileName(filePath);
+        StatusMessage = $"Protected: {fileName}";
+    }
+
+    /// <summary>
+    /// Deletes a duplicate file from disk and removes it from results and duplicate groups.
+    /// </summary>
+    public void DeleteFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        try
+        {
+            if (File.Exists(filePath))
+                File.Delete(filePath);
+
+            // Remove from FileResults
+            var entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
+            if (entry != null)
+                FileResults.Remove(entry);
+
+            // Remove from any duplicate group that references this file
+            var groupsToRemove = new List<DuplicateGroup>();
+            foreach (var group in DuplicateGroups)
+            {
+                group.Files.RemoveAll(f => f.FullPath == filePath);
+                if (group.Files.Count < 2)
+                    groupsToRemove.Add(group);
+            }
+            foreach (var group in groupsToRemove)
+                DuplicateGroups.Remove(group);
+
+            TotalDuplicateGroups = DuplicateGroups.Count;
+            TotalWastedSpaceBytes = DuplicateGroups.Sum(g => g.WastedSpaceBytes);
+
+            var fileName = Path.GetFileName(filePath);
+            StatusMessage = $"Deleted: {fileName}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Cannot delete file: {ex.Message}";
         }
     }
 

@@ -211,28 +211,73 @@
                     <StackPanel Orientation="Vertical">
                         <TextBlock Text="File Results" FontSize="18" FontWeight="SemiBold" Foreground="#212529" Margin="0,0,0,10" />
 
-                        <!-- Inline Filter Row -->
+                        <!-- Filter Panel -->
                         <Border Background="#F8F9FA" CornerRadius="6" BorderThickness="1" BorderBrush="#DEE2E6" Padding="12" Margin="0,0,0,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="200" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="160" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Vertical">
 
-                                <TextBlock Grid.Column="0" Text="Name:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox Grid.Column="1" Text="{Binding NameFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" VerticalAlignment="Center" />
+                                <!-- Row 1: Name + Extension + Apply + Clear -->
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="200" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="160" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
 
-                                <TextBlock Grid.Column="2" Text="Extension:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="12,0,6,0" />
-                                <TextBox Grid.Column="3" Text="{Binding ExtensionFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="0" Text="Name:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox Grid.Column="1" Text="{Binding NameFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" VerticalAlignment="Center" />
 
-                                <Button Grid.Column="4" Command="{Binding ApplyFiltersCommand}" Content="Apply" Style="{StaticResource SuccessButtonStyle}" Margin="10,0,0,0" Padding="14,8" />
-                                <Button Grid.Column="5" Command="{Binding ClearFiltersCommand}" Content="Clear" Style="{StaticResource SecondaryButtonStyle}" Margin="6,0,0,0" Padding="14,8" />
-                            </Grid>
+                                    <TextBlock Grid.Column="2" Text="Extension:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="12,0,6,0" />
+                                    <TextBox Grid.Column="3" Text="{Binding ExtensionFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" VerticalAlignment="Center" />
+
+                                    <Button Grid.Column="4" Command="{Binding ApplyFiltersCommand}" Content="Apply" Style="{StaticResource SuccessButtonStyle}" Margin="10,0,0,0" Padding="14,8" />
+                                    <Button Grid.Column="5" Command="{Binding ClearFiltersCommand}" Content="Clear" Style="{StaticResource SecondaryButtonStyle}" Margin="6,0,0,0" Padding="14,8" />
+                                </Grid>
+
+                                <!-- Row 2: Min Size + Max Size + From Date + To Date -->
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0" Text="Min Size (bytes):" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox Grid.Column="1" Text="{Binding MinSizeFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" VerticalAlignment="Center" />
+
+                                    <TextBlock Grid.Column="2" Text="Max Size (bytes):" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="12,0,6,0" />
+                                    <TextBox Grid.Column="3" Text="{Binding MaxSizeFilter, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" VerticalAlignment="Center" />
+
+                                    <TextBlock Grid.Column="4" Text="From:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="12,0,6,0" />
+                                    <DatePicker Grid.Column="5" SelectedDate="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" FontSize="13" />
+
+                                    <TextBlock Grid.Column="6" Text="To:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="12,0,6,0" />
+                                    <DatePicker Grid.Column="7" SelectedDate="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" FontSize="13" />
+                                </Grid>
+
+                                <!-- Row 3: Cloud / Local toggles + filter summary -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <CheckBox Grid.Column="0" Content="Cloud Files Only" IsChecked="{Binding CloudFilesOnly}" VerticalAlignment="Center" FontSize="13" Foreground="#495057" Margin="0,0,20,0" />
+                                    <CheckBox Grid.Column="1" Content="Local Files Only" IsChecked="{Binding LocalFilesOnly}" VerticalAlignment="Center" FontSize="13" Foreground="#495057" />
+                                    <TextBlock Grid.Column="2" Text="{Binding FilterSummary}" FontSize="12" Foreground="#6C757D" VerticalAlignment="Center" HorizontalAlignment="Right" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+
+                            </StackPanel>
                         </Border>
 
                         <!-- Found Files DataGrid with vertical scrollbar -->
@@ -250,6 +295,34 @@
                                 <DataGridTextColumn Header="Size (Bytes)" Binding="{Binding SizeBytes, StringFormat=N0}" Width="130" />
                                 <DataGridTextColumn Header="Full Path" Binding="{Binding FullPath}" Width="2*" />
                                 <DataGridTextColumn Header="Modified" Binding="{Binding LastModified, StringFormat=g}" Width="160" />
+                                <!-- Open-folder icon button -->
+                                <DataGridTemplateColumn Header="📁" Width="40" CanUserSort="False" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="📁"
+                                                    ToolTip="Open containing folder"
+                                                    Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding FullPath}"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    Cursor="Hand" FontSize="16" Padding="2"
+                                                    VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <!-- Open-file icon button -->
+                                <DataGridTemplateColumn Header="📄" Width="40" CanUserSort="False" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="📄"
+                                                    ToolTip="Open file"
+                                                    Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding FullPath}"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    Cursor="Hand" FontSize="16" Padding="2"
+                                                    VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
 

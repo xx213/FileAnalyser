@@ -1541,3 +1541,344 @@ public class DetectDuplicatesCommandEnableTests
         Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
     }
 }
+
+/// <summary>
+/// Tests for OpenFileCommand and OpenFolderCommand on MainWindowViewModel.
+/// Verifies the commands are exposed as bindable ICommand properties, delegate
+/// correctly to IFileOpenService, and handle errors gracefully.
+/// </summary>
+public class OpenFileOpenFolderCommandTests
+{
+    private readonly Mock<IFileOpenService> _mockFileOpenService;
+    private readonly Mock<IFileScanner> _mockFileScanner;
+    private readonly Mock<IFileEntryRepository> _mockFileEntryRepo;
+    private readonly Mock<IScanJobRepository> _mockScanJobRepo;
+    private readonly Mock<IDuplicateDetectionService> _mockDuplicateService;
+
+    public OpenFileOpenFolderCommandTests()
+    {
+        _mockFileOpenService = new Mock<IFileOpenService>();
+        _mockFileScanner = new Mock<IFileScanner>();
+        _mockFileEntryRepo = new Mock<IFileEntryRepository>();
+        _mockScanJobRepo = new Mock<IScanJobRepository>();
+        _mockDuplicateService = new Mock<IDuplicateDetectionService>();
+    }
+
+    private MainWindowViewModel CreateViewModel() =>
+        new MainWindowViewModel(
+            _mockFileScanner.Object,
+            _mockFileEntryRepo.Object,
+            _mockScanJobRepo.Object,
+            _mockDuplicateService.Object,
+            _mockFileOpenService.Object,
+            new Mock<IFileAnalysisService>().Object,
+            new Mock<IFilterService>().Object);
+
+    // ── Commands are exposed ─────────────────────────────────────────────────
+
+    [Fact]
+    public void OpenFileCommand_IsNotNull()
+    {
+        var vm = CreateViewModel();
+        Assert.NotNull(vm.OpenFileCommand);
+    }
+
+    [Fact]
+    public void OpenFolderCommand_IsNotNull()
+    {
+        var vm = CreateViewModel();
+        Assert.NotNull(vm.OpenFolderCommand);
+    }
+
+    [Fact]
+    public void OpenFileCommand_IsAlwaysExecutable()
+    {
+        var vm = CreateViewModel();
+        Assert.True(vm.OpenFileCommand.CanExecute(@"C:\any.txt"));
+    }
+
+    [Fact]
+    public void OpenFolderCommand_IsAlwaysExecutable()
+    {
+        var vm = CreateViewModel();
+        Assert.True(vm.OpenFolderCommand.CanExecute(@"C:\any.txt"));
+    }
+
+    // ── OpenFileCommand delegates to IFileOpenService ────────────────────────
+
+    [Fact]
+    public void OpenFileCommand_Execute_CallsOpenFile_WithCorrectPath()
+    {
+        var vm = CreateViewModel();
+        const string path = @"C:\photos\img.jpg";
+
+        vm.OpenFileCommand.Execute(path);
+
+        _mockFileOpenService.Verify(s => s.OpenFile(path), Times.Once);
+    }
+
+    [Fact]
+    public void OpenFileCommand_Execute_WithNullParam_DoesNotCallService()
+    {
+        var vm = CreateViewModel();
+
+        vm.OpenFileCommand.Execute(null);
+
+        _mockFileOpenService.Verify(s => s.OpenFile(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public void OpenFileCommand_Execute_WhenServiceThrows_SetsStatusMessage()
+    {
+        _mockFileOpenService
+            .Setup(s => s.OpenFile(It.IsAny<string>()))
+            .Throws(new InvalidOperationException("No app associated"));
+
+        var vm = CreateViewModel();
+
+        vm.OpenFileCommand.Execute(@"C:\file.xyz");
+
+        Assert.Contains("Cannot open file", vm.StatusMessage);
+    }
+
+    // ── OpenFolderCommand delegates to IFileOpenService ──────────────────────
+
+    [Fact]
+    public void OpenFolderCommand_Execute_CallsOpenContainingFolder_WithCorrectPath()
+    {
+        var vm = CreateViewModel();
+        const string path = @"C:\photos\img.jpg";
+
+        vm.OpenFolderCommand.Execute(path);
+
+        _mockFileOpenService.Verify(s => s.OpenContainingFolder(path), Times.Once);
+    }
+
+    [Fact]
+    public void OpenFolderCommand_Execute_WithNullParam_DoesNotCallService()
+    {
+        var vm = CreateViewModel();
+
+        vm.OpenFolderCommand.Execute(null);
+
+        _mockFileOpenService.Verify(s => s.OpenContainingFolder(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public void OpenFolderCommand_Execute_WhenServiceThrows_SetsStatusMessage()
+    {
+        _mockFileOpenService
+            .Setup(s => s.OpenContainingFolder(It.IsAny<string>()))
+            .Throws(new System.IO.FileNotFoundException("File not found"));
+
+        var vm = CreateViewModel();
+
+        vm.OpenFolderCommand.Execute(@"C:\missing\file.txt");
+
+        Assert.Contains("Cannot open folder", vm.StatusMessage);
+    }
+
+    // ── Different file types all route through same commands ─────────────────
+
+    [Theory]
+    [InlineData(@"C:\docs\report.pdf")]
+    [InlineData(@"C:\images\photo.jpg")]
+    [InlineData(@"C:\music\song.mp3")]
+    [InlineData(@"C:\data\archive.zip")]
+    public void OpenFileCommand_Execute_WorksForAnyFileType(string path)
+    {
+        var vm = CreateViewModel();
+
+        vm.OpenFileCommand.Execute(path);
+
+        _mockFileOpenService.Verify(s => s.OpenFile(path), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(@"C:\docs\report.pdf")]
+    [InlineData(@"C:\images\photo.jpg")]
+    [InlineData(@"C:\deep\nested\path\file.txt")]
+    public void OpenFolderCommand_Execute_WorksForAnyPath(string path)
+    {
+        var vm = CreateViewModel();
+
+        vm.OpenFolderCommand.Execute(path);
+
+        _mockFileOpenService.Verify(s => s.OpenContainingFolder(path), Times.Once);
+    }
+}
+
+/// <summary>
+/// Tests for KeepFileCommand, ProtectFileCommand, and DeleteFileCommand on MainWindowViewModel.
+/// </summary>
+public class DuplicateGroupActionCommandTests
+{
+    private readonly Mock<IFileScanner> _mockFileScanner = new();
+    private readonly Mock<IFileEntryRepository> _mockFileEntryRepository = new();
+    private readonly Mock<IScanJobRepository> _mockScanJobRepository = new();
+    private readonly Mock<IDuplicateDetectionService> _mockDuplicateService = new();
+    private readonly Mock<IFileOpenService> _mockFileOpenService = new();
+    private readonly Mock<IFileAnalysisService> _mockFileAnalysisService = new();
+    private readonly Mock<IFilterService> _mockFilterService = new();
+
+    private MainWindowViewModel CreateViewModel() => new(
+        _mockFileScanner.Object,
+        _mockFileEntryRepository.Object,
+        _mockScanJobRepository.Object,
+        _mockDuplicateService.Object,
+        _mockFileOpenService.Object,
+        _mockFileAnalysisService.Object,
+        _mockFilterService.Object);
+
+    // ── Command existence ─────────────────────────────────────────────────────
+
+    [Fact]
+    public void KeepFileCommand_IsNotNull()
+    {
+        var vm = CreateViewModel();
+        Assert.NotNull(vm.KeepFileCommand);
+    }
+
+    [Fact]
+    public void ProtectFileCommand_IsNotNull()
+    {
+        var vm = CreateViewModel();
+        Assert.NotNull(vm.ProtectFileCommand);
+    }
+
+    [Fact]
+    public void DeleteFileCommand_IsNotNull()
+    {
+        var vm = CreateViewModel();
+        Assert.NotNull(vm.DeleteFileCommand);
+    }
+
+    // ── CanExecute ────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void KeepFileCommand_IsAlwaysExecutable()
+    {
+        var vm = CreateViewModel();
+        Assert.True(vm.KeepFileCommand.CanExecute(null));
+        Assert.True(vm.KeepFileCommand.CanExecute(@"C:\some\file.txt"));
+    }
+
+    [Fact]
+    public void ProtectFileCommand_IsAlwaysExecutable()
+    {
+        var vm = CreateViewModel();
+        Assert.True(vm.ProtectFileCommand.CanExecute(null));
+        Assert.True(vm.ProtectFileCommand.CanExecute(@"C:\some\file.txt"));
+    }
+
+    [Fact]
+    public void DeleteFileCommand_IsAlwaysExecutable()
+    {
+        var vm = CreateViewModel();
+        Assert.True(vm.DeleteFileCommand.CanExecute(null));
+        Assert.True(vm.DeleteFileCommand.CanExecute(@"C:\some\file.txt"));
+    }
+
+    // ── KeepFileCommand behaviour ─────────────────────────────────────────────
+
+    [Fact]
+    public void KeepFileCommand_Execute_SetsStatusMessage()
+    {
+        var vm = CreateViewModel();
+
+        vm.KeepFileCommand.Execute(@"C:\files\photo.jpg");
+
+        Assert.Contains("photo.jpg", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void KeepFileCommand_Execute_WithNullParam_DoesNotThrow()
+    {
+        var vm = CreateViewModel();
+        var ex = Record.Exception(() => vm.KeepFileCommand.Execute(null));
+        Assert.Null(ex);
+    }
+
+    // ── ProtectFileCommand behaviour ──────────────────────────────────────────
+
+    [Fact]
+    public void ProtectFileCommand_Execute_SetsStatusMessage()
+    {
+        var vm = CreateViewModel();
+
+        vm.ProtectFileCommand.Execute(@"C:\files\document.pdf");
+
+        Assert.Contains("document.pdf", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void ProtectFileCommand_Execute_WithNullParam_DoesNotThrow()
+    {
+        var vm = CreateViewModel();
+        var ex = Record.Exception(() => vm.ProtectFileCommand.Execute(null));
+        Assert.Null(ex);
+    }
+
+    // ── DeleteFileCommand behaviour ───────────────────────────────────────────
+
+    [Fact]
+    public void DeleteFileCommand_Execute_WithNonExistentFile_SetsDeletedStatus()
+    {
+        // File doesn't exist on disk — File.Delete should not throw for missing files
+        // and the entry isn't in FileResults so nothing is removed from collections.
+        var vm = CreateViewModel();
+        var path = @"C:\nonexistent\ghost.txt";
+
+        vm.DeleteFileCommand.Execute(path);
+
+        // Status mentions the filename
+        Assert.Contains("ghost.txt", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void DeleteFileCommand_Execute_RemovesEntryFromFileResults()
+    {
+        var vm = CreateViewModel();
+        var entry = new FileEntry { FullPath = @"C:\files\dup.txt", FileName = "dup.txt" };
+        vm.FileResults.Add(entry);
+
+        // File doesn't exist on disk so File.Delete is a no-op (file not found is swallowed by Directory check)
+        vm.DeleteFile(@"C:\files\dup.txt");
+
+        Assert.DoesNotContain(vm.FileResults, f => f.FullPath == @"C:\files\dup.txt");
+    }
+
+    [Fact]
+    public void DeleteFileCommand_Execute_RemovesGroupWhenOnlyOneDuplicateRemains()
+    {
+        var vm = CreateViewModel();
+
+        var original = new FileEntry { Id = 1, FullPath = @"C:\a\original.txt", FileName = "original.txt" };
+        var dup = new FileEntry { Id = 2, FullPath = @"C:\b\dup.txt", FileName = "dup.txt" };
+
+        var group = new DuplicateGroup
+        {
+            FileHash = "abc123",
+            FileSizeBytes = 100,
+            OriginalFile = original,
+            Files = new List<FileEntry> { original, dup }
+        };
+
+        vm.FileResults.Add(original);
+        vm.FileResults.Add(dup);
+        vm.DuplicateGroups.Add(group);
+
+        // Delete the duplicate — group now has only 1 file so it should be removed
+        vm.DeleteFile(@"C:\b\dup.txt");
+
+        Assert.Empty(vm.DuplicateGroups);
+    }
+
+    [Fact]
+    public void DeleteFileCommand_Execute_WithNullParam_DoesNotThrow()
+    {
+        var vm = CreateViewModel();
+        var ex = Record.Exception(() => vm.DeleteFileCommand.Execute(null));
+        Assert.Null(ex);
+    }
+}

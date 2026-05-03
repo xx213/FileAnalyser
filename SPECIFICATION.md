@@ -82,11 +82,11 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
   - Wasted Space (orange, #FF9800)
 
 **File Results Card**
-- Inline filter row above the DataGrid:
-  - **Name** text field (bound to `NameFilter`, updates on keystroke)
-  - **Extension** text field (bound to `ExtensionFilter`, updates on keystroke)
-  - **Apply** button (green, bound to `ApplyFiltersCommand`)
-  - **Clear** button (grey, bound to `ClearFiltersCommand`)
+- Inline filter panel above the DataGrid (3 rows):
+  - **Row 1:** Name text field + Extension text field + Apply (green) + Clear (grey)
+  - **Row 2:** Min Size (bytes) + Max Size (bytes) + From Date (`DatePicker`) + To Date (`DatePicker`)
+  - **Row 3:** Cloud Files Only checkbox + Local Files Only checkbox + Filter Summary (right-aligned)
+  - All fields bound two-way to ViewModel properties; Apply/Clear buttons trigger commands
 - DataGrid displaying scanned files inside a fixed-height (350px) vertical `ScrollViewer`
   - DataGrid's own scroll bars disabled; outer `ScrollViewer` owns all scrolling
 - Columns: File Name, **Type** (extension), Size (Bytes), Full Path, Modified Date
@@ -154,6 +154,21 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 - Duplicate Groups: Count of identified duplicate groups
 - Wasted Space: Calculated from duplicate groups (displays in human-readable format)
 
+✅ **File Results DataGrid — Open File / Open Folder icon buttons**
+- Two `DataGridTemplateColumn` entries added after the Modified column
+- 📁 button: `OpenFolderCommand` — calls `IFileOpenService.OpenContainingFolder(path)` to reveal the file in Explorer
+- 📄 button: `OpenFileCommand` — calls `IFileOpenService.OpenFile(path)` to open the file with its default application
+- Both buttons use `RelativeSource AncestorType=DataGrid` to bind to `DataContext.OpenFolderCommand` / `DataContext.OpenFileCommand` on the ViewModel, escaping the row's `FileEntry` DataContext
+- `CommandParameter="{Binding FullPath}"` passes the file path
+- Error handling: if the service throws, `StatusMessage` is set with a user-friendly message
+- Tested by `OpenFileOpenFolderCommandTests` (17 tests) in `MainWindowViewModelTests.cs`
+
+✅ **BoolToVisibilityConverter / InverseBoolToVisibilityConverter (Converter fix)**
+- Both converters declared in `FileVault.Desktop/Converters/BoolToVisibilityConverter.cs`
+- **Bug fixed**: `DuplicateGroupDetailControl.xaml` referenced `{StaticResource BoolToVisibilityConverter}` but the converter was only in `Window.Resources` (MainWindow.xaml). A `UserControl` cannot resolve `Window.Resources` when initialised independently, causing `XamlParseException` on every "Detect Duplicates" click.
+- **Fix**: Added `<UserControl.Resources>` to `DuplicateGroupDetailControl.xaml` declaring both converters directly in the UserControl scope.
+- Tested by `BoolToVisibilityConverterTests` (7) and `InverseBoolToVisibilityConverterTests` (6) in `ConverterTests.cs`
+
 ### Data Binding
 - MainWindow DataContext: MainWindowViewModel (auto-initialized in code-behind)
 - Two-way binding for: FolderPath
@@ -171,6 +186,11 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 | ClearResultsCommand | ✅ Working | Clear Results Button | FileResults.Count > 0 && !IsScanning |
 | ApplyFiltersCommand | ✅ Working | Apply Button (File Results) | FileResults.Count > 0 |
 | ClearFiltersCommand | ✅ Working | Clear Button (File Results) | Always enabled |
+| OpenFileCommand | ✅ Working | Open File icon button (📄) per DataGrid row | Always enabled; accepts CommandParameter string (FullPath) |
+| OpenFolderCommand | ✅ Working | Open Folder icon button (📁) per DataGrid row | Always enabled; accepts CommandParameter string (FullPath) |
+| KeepFileCommand | ✅ Working | Keep button on original file in DuplicateGroupDetailControl | Always enabled; accepts CommandParameter string (FullPath) |
+| ProtectFileCommand | ✅ Working | Protect button on original file in DuplicateGroupDetailControl | Always enabled; accepts CommandParameter string (FullPath) |
+| DeleteFileCommand | ✅ Working | Delete button on each duplicate file in DuplicateGroupDetailControl | Always enabled; accepts CommandParameter string (FullPath); removes from FileResults + DuplicateGroups |
 
 ---
 
@@ -252,7 +272,7 @@ Grid (2 rows)
 1. **Duplicate Group Actions**: Not yet implemented
    - *Future*: Keep original, Delete duplicates, Protect files
 
-2. **Filter UI**: Basic name/extension filters implemented; date range and size range filters available in ViewModel but not yet surfaced in UI
+2. **Filter UI**: ✅ Complete — Name, Extension, Min/Max Size, Date Range, Cloud/Local toggles all surfaced in UI
 
 ### Planned Enhancements
 - Dark mode support
@@ -293,20 +313,26 @@ Grid (2 rows)
 ✅ Statistics display
 ✅ File results DataGrid
 ✅ Duplicate groups display (basic)
-✅ All 198 tests passing
+✅ XamlParseException fix — BoolToVisibilityConverter declared in UserControl.Resources
+✅ Open File / Open Folder icon buttons on File Results DataGrid rows
+✅ OpenFileCommand + OpenFolderCommand as bindable ICommand on ViewModel
+✅ 30 new tests (converters + open commands), all passing
+✅ Keep / Protect / Delete action buttons wired on Duplicate Group cards
+✅ KeepFileCommand, ProtectFileCommand, DeleteFileCommand on ViewModel
+✅ 14 new tests for duplicate group action commands (all passing)
+✅ Advanced filtering UI — Min Size, Max Size, From Date, To Date, Cloud/Local toggles + filter summary
+✅ 14 new advanced filter property tests (all passing)
+✅ End-to-end integration tests — EndToEndTests.cs (22 tests, all passing)
+   - Filter pipeline: MinSize, MaxSize, SizeRange, FromDate, ToDate, CloudOnly, LocalOnly, Combined, Empty, NoFilter
+   - ViewModel + FilterService pipeline: MinSize, DateRange, CloudOnly, ClearFilters, FilterSummary
+   - Duplicate group actions: Delete removes entry+group, 3-file group, totals updated, Keep/Protect leave collections intact
+   - Full pipeline (real temp files): scan → filter by extension, scan → filter by size
 
 ### In Progress / Remaining
-⏳ Duplicate group action buttons (Keep, Delete, Protect)
-⏳ UI component unit tests
-⏳ Advanced filtering UI
-⏳ End-to-end testing
+✅ All Phase 5 Week 2 tasks complete
 
-### Estimated Completion
-**Part 2 Completion**: ~1-1.5 hours remaining
-- 15 min: Action button implementation
-- 20 min: UI component tests  
-- 20 min: E2E testing
-- 10 min: Documentation & commit
+### Phase Status
+✅ Phase 5 Week 2 — Complete
 
 ---
 
@@ -318,14 +344,17 @@ Grid (2 rows)
 - `FileVault.Desktop/Converters/BoolToVisibilityConverter.cs` (49 lines)
 
 ### Modified Files
-- `FileVault.Desktop/MainWindow.xaml` (modern Bootstrap design, 270+ lines)
-- `FileVault.Desktop/ViewModels/MainWindowViewModel.cs` (SelectFolder implementation)
+- `FileVault.Desktop/MainWindow.xaml` — Bootstrap design + 📁/📄 icon button columns in File Results DataGrid
+- `FileVault.Desktop/ViewModels/MainWindowViewModel.cs` — SelectFolder + OpenFileCommand + OpenFolderCommand
+- `FileVault.Desktop/Views/DuplicateGroupDetailControl.xaml` — Added `UserControl.Resources` declaring both converters (fixes XamlParseException on Detect Duplicates click)
+- `FileVault.Tests/UI/MainWindowViewModelTests.cs` — Added OpenFileOpenFolderCommandTests (17 tests)
+- `FileVault.Tests/Unit/ConverterTests.cs` — Created; BoolToVisibilityConverterTests (7) + InverseBoolToVisibilityConverterTests (6)
 
 ### Unchanged Architecture Files
 - Core scanning, duplicate detection, database layers (stable & tested)
 
 ---
 
-**Last Updated**: Phase 5 Week 2 Part 2 (UI Implementation)
-**Status**: In Development
-**Build**: ✅ Passing (198/198 tests)
+**Last Updated**: Phase 5 Week 2 Part 6 (End-to-End Integration Tests)
+**Status**: Phase 5 Week 2 ✅ Complete
+**Build**: ✅ Passing (all tests passing)

@@ -395,4 +395,150 @@ public class MainWindowViewModelFilterTests
     }
 
     #endregion
+
+    #region Advanced Filter UI Property Tests
+
+    [Fact]
+    public void MinSizeFilter_Default_IsZero()
+    {
+        Assert.Equal(0, _viewModel.MinSizeFilter);
+    }
+
+    [Fact]
+    public void MaxSizeFilter_Default_IsZero()
+    {
+        Assert.Equal(0, _viewModel.MaxSizeFilter);
+    }
+
+    [Fact]
+    public void CloudFilesOnly_Default_IsFalse()
+    {
+        Assert.False(_viewModel.CloudFilesOnly);
+    }
+
+    [Fact]
+    public void LocalFilesOnly_Default_IsFalse()
+    {
+        Assert.False(_viewModel.LocalFilesOnly);
+    }
+
+    [Fact]
+    public void MinSizeFilter_SetValue_RaisesPropertyChanged()
+    {
+        var raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.MinSizeFilter)) raised = true; };
+
+        _viewModel.MinSizeFilter = 1024;
+
+        Assert.True(raised);
+        Assert.Equal(1024, _viewModel.MinSizeFilter);
+    }
+
+    [Fact]
+    public void MaxSizeFilter_SetValue_RaisesPropertyChanged()
+    {
+        var raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.MaxSizeFilter)) raised = true; };
+
+        _viewModel.MaxSizeFilter = 1048576;
+
+        Assert.True(raised);
+        Assert.Equal(1048576, _viewModel.MaxSizeFilter);
+    }
+
+    [Fact]
+    public void FromDate_SetValue_RaisesPropertyChanged()
+    {
+        var raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.FromDate)) raised = true; };
+        var date = new DateTime(2024, 1, 1);
+
+        _viewModel.FromDate = date;
+
+        Assert.True(raised);
+        Assert.Equal(date, _viewModel.FromDate);
+    }
+
+    [Fact]
+    public void ToDate_SetValue_RaisesPropertyChanged()
+    {
+        var raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.ToDate)) raised = true; };
+        var date = new DateTime(2024, 12, 31);
+
+        _viewModel.ToDate = date;
+
+        Assert.True(raised);
+        Assert.Equal(date, _viewModel.ToDate);
+    }
+
+    [Fact]
+    public void CloudFilesOnly_SetTrue_RaisesPropertyChanged()
+    {
+        var raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.CloudFilesOnly)) raised = true; };
+
+        _viewModel.CloudFilesOnly = true;
+
+        Assert.True(raised);
+        Assert.True(_viewModel.CloudFilesOnly);
+    }
+
+    [Fact]
+    public void LocalFilesOnly_SetTrue_RaisesPropertyChanged()
+    {
+        var raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.LocalFilesOnly)) raised = true; };
+
+        _viewModel.LocalFilesOnly = true;
+
+        Assert.True(raised);
+        Assert.True(_viewModel.LocalFilesOnly);
+    }
+
+    [Fact]
+    public void ClearFilters_ResetsAllAdvancedFilterProperties()
+    {
+        _viewModel.MinSizeFilter = 500;
+        _viewModel.MaxSizeFilter = 999999;
+        _viewModel.FromDate = new DateTime(2020, 1, 1);
+        _viewModel.ToDate = new DateTime(2024, 12, 31);
+        _viewModel.CloudFilesOnly = true;
+        _viewModel.LocalFilesOnly = true;
+
+        _viewModel.ClearFilters();
+
+        Assert.Equal(0, _viewModel.MinSizeFilter);
+        Assert.Equal(0, _viewModel.MaxSizeFilter);
+        Assert.Null(_viewModel.FromDate);
+        Assert.Null(_viewModel.ToDate);
+        Assert.False(_viewModel.CloudFilesOnly);
+        Assert.False(_viewModel.LocalFilesOnly);
+    }
+
+    [Fact]
+    public void FilterCriteria_WithMinSize_HasActiveFilters()
+    {
+        _viewModel.MinSizeFilter = 1024;
+
+        Assert.True(_viewModel.FilterCriteria.HasActiveFilters);
+    }
+
+    [Fact]
+    public void FilterCriteria_WithDateRange_HasActiveFilters()
+    {
+        _viewModel.FromDate = new DateTime(2023, 1, 1);
+
+        Assert.True(_viewModel.FilterCriteria.HasActiveFilters);
+    }
+
+    [Fact]
+    public void FilterCriteria_WithCloudFilesOnly_HasActiveFilters()
+    {
+        _viewModel.CloudFilesOnly = true;
+
+        Assert.True(_viewModel.FilterCriteria.HasActiveFilters);
+    }
+
+    #endregion
 }
