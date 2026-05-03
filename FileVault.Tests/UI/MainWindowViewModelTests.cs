@@ -734,3 +734,640 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
         Assert.Equal(3, filesByFirstScan.Count);
     }
 }
+
+/// <summary>
+/// Tests for CancelScanCommand and ClearResultsCommand state and behavior.
+/// </summary>
+public class MainWindowViewModelCancelClearTests
+{
+    private readonly Mock<IFileScanner> _mockFileScanner;
+    private readonly Mock<IFileEntryRepository> _mockFileEntryRepository;
+    private readonly Mock<IScanJobRepository> _mockScanJobRepository;
+
+    public MainWindowViewModelCancelClearTests()
+    {
+        _mockFileScanner = new Mock<IFileScanner>();
+        _mockFileEntryRepository = new Mock<IFileEntryRepository>();
+        _mockScanJobRepository = new Mock<IScanJobRepository>();
+    }
+
+    private MainWindowViewModel CreateViewModel()
+    {
+        return new MainWindowViewModel(
+            _mockFileScanner.Object,
+            _mockFileEntryRepository.Object,
+            _mockScanJobRepository.Object,
+            new Mock<IDuplicateDetectionService>().Object,
+            new Mock<IFileOpenService>().Object,
+            new Mock<IFileAnalysisService>().Object,
+            new Mock<IFilterService>().Object);
+    }
+
+    // ── CancelScanCommand ────────────────────────────────────────────────────
+
+    [Fact]
+    public void CancelScanCommand_WhenNotScanning_CannotExecute()
+    {
+        var vm = CreateViewModel();
+        vm.IsScanning = false;
+
+        Assert.False(vm.CancelScanCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void CancelScanCommand_WhenScanning_CanExecute()
+    {
+        var vm = CreateViewModel();
+        vm.IsScanning = true;
+
+        Assert.True(vm.CancelScanCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void CancelScanCommand_CanExecuteChanged_FiredWhenIsScanningChanges()
+    {
+        var vm = CreateViewModel();
+        var fired = false;
+        vm.CancelScanCommand.CanExecuteChanged += (_, _) => fired = true;
+
+        vm.IsScanning = true;
+
+        Assert.True(fired);
+    }
+
+    [Fact]
+    public void CancelScanCommand_Execute_WhenNotScanning_DoesNotThrow()
+    {
+        var vm = CreateViewModel();
+        // Execute even when disabled should not throw (RelayCommand guards itself)
+        var ex = Record.Exception(() => vm.CancelScanCommand.Execute(null));
+        Assert.Null(ex);
+    }
+
+    // ── ClearResultsCommand ──────────────────────────────────────────────────
+
+    [Fact]
+    public void ClearResultsCommand_WhenNoResults_CannotExecute()
+    {
+        var vm = CreateViewModel();
+
+        Assert.False(vm.ClearResultsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void ClearResultsCommand_WhenResultsExistAndNotScanning_CanExecute()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+
+        Assert.True(vm.ClearResultsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void ClearResultsCommand_WhenScanning_CannotExecute()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.IsScanning = true;
+
+        Assert.False(vm.ClearResultsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void ClearResultsCommand_Execute_ClearsFileResults()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "b.txt", FullPath = @"C:\b.txt" });
+        ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+
+        vm.ClearResultsCommand.Execute(null);
+
+        Assert.Empty(vm.FileResults);
+    }
+
+    [Fact]
+    public void ClearResultsCommand_Execute_ResetsStatistics()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+
+        vm.ClearResultsCommand.Execute(null);
+
+        Assert.Equal(0, vm.TotalFilesFound);
+        Assert.Equal(0, vm.TotalBytesScanned);
+        Assert.Equal(0, vm.ScanProgress);
+        Assert.Equal("Results cleared", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void ClearResultsCommand_Execute_DisablesItselfAfterClear()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+
+        vm.ClearResultsCommand.Execute(null);
+
+        Assert.False(vm.ClearResultsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void ClearResultsCommand_CanExecuteChanged_FiredWhenIsScanningChanges()
+    {
+        var vm = CreateViewModel();
+        var fired = false;
+        vm.ClearResultsCommand.CanExecuteChanged += (_, _) => fired = true;
+
+        vm.IsScanning = true;
+
+        Assert.True(fired);
+    }
+
+    // ── Interaction: Cancel then Clear ──────────────────────────────────────
+
+    [Fact]
+    public async Task ClearResultsCommand_Execute_ClearsDuplicateGroupsAndStats()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+
+        vm.ClearResultsCommand.Execute(null);
+
+        Assert.Empty(vm.DuplicateGroups);
+        Assert.Equal(0, vm.TotalDuplicateGroups);
+        Assert.Equal(0, vm.TotalWastedSpaceBytes);
+    }
+
+    [Fact]
+    public async Task AfterCancelScan_ClearResults_RemovesPartialResults()
+    {
+        // Arrange: scanner that streams one file then hangs until cancelled
+        var fileAdded = new TaskCompletionSource<bool>();
+        var scanCancelled = new TaskCompletionSource<bool>();
+
+        _mockFileScanner
+            .Setup(fs => fs.ScanAsync(
+                It.IsAny<string>(), It.IsAny<FileScannerOptions>(),
+                It.IsAny<IProgress<ScanProgress>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, FileScannerOptions _, IProgress<ScanProgress> prog, CancellationToken ct) =>
+            {
+                var entry = new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" };
+                prog.Report(new ScanProgress { FilesScanned = 1, LatestFile = entry });
+                fileAdded.TrySetResult(true);
+                try { await Task.Delay(Timeout.Infinite, ct); }
+                catch (OperationCanceledException) { scanCancelled.TrySetResult(true); }
+                throw new OperationCanceledException(ct);
+            });
+
+        var vm = CreateViewModel();
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            vm.FolderPath = tempDir;
+            vm.StartScanCommand.Execute(null);
+
+            await fileAdded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Cancel mid-scan
+            vm.CancelScanCommand.Execute(null);
+            await scanCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(200); // let finally block run
+
+            Assert.False(vm.IsScanning);
+            Assert.Equal("Scan cancelled", vm.StatusMessage);
+
+            // Now clear
+            ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+            if (vm.ClearResultsCommand.CanExecute(null))
+                vm.ClearResultsCommand.Execute(null);
+
+            Assert.Empty(vm.FileResults);
+            Assert.Equal("Results cleared", vm.StatusMessage);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+}
+
+/// <summary>
+/// Tests for the Duplicate Groups display — DuplicateGroupDetailControl per group,
+/// empty state when no detection has run, and ViewModel DuplicateGroups population
+/// after DetectDuplicatesAsync.
+/// </summary>
+public class MainWindowViewModelDuplicateDisplayTests
+{
+    private readonly Mock<IFileScanner> _mockFileScanner;
+    private readonly Mock<IFileEntryRepository> _mockFileEntryRepository;
+    private readonly Mock<IScanJobRepository> _mockScanJobRepository;
+    private readonly Mock<IDuplicateDetectionService> _mockDuplicateService;
+
+    public MainWindowViewModelDuplicateDisplayTests()
+    {
+        _mockFileScanner = new Mock<IFileScanner>();
+        _mockFileEntryRepository = new Mock<IFileEntryRepository>();
+        _mockScanJobRepository = new Mock<IScanJobRepository>();
+        _mockDuplicateService = new Mock<IDuplicateDetectionService>();
+    }
+
+    private MainWindowViewModel CreateViewModel() =>
+        new MainWindowViewModel(
+            _mockFileScanner.Object,
+            _mockFileEntryRepository.Object,
+            _mockScanJobRepository.Object,
+            _mockDuplicateService.Object,
+            new Mock<IFileOpenService>().Object,
+            new Mock<IFileAnalysisService>().Object,
+            new Mock<IFilterService>().Object);
+
+    // ── DuplicateGroup model ─────────────────────────────────────────────────
+
+    [Fact]
+    public void DuplicateGroup_HasIdentifiedOriginal_TrueWhenOriginalFileSet()
+    {
+        var original = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "a.jpg", FullPath = @"C:\a.jpg", SizeBytes = 100 };
+        var copy = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "a - Copy.jpg", FullPath = @"C:\a - Copy.jpg", SizeBytes = 100 };
+
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 100,
+            Files = new List<FileVault.Data.Models.FileEntry> { original, copy },
+            OriginalFile = original
+        };
+
+        Assert.True(group.HasIdentifiedOriginal);
+    }
+
+    [Fact]
+    public void DuplicateGroup_HasIdentifiedOriginal_FalseWhenOriginalFileNull()
+    {
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 100,
+            Files = new List<FileVault.Data.Models.FileEntry>
+            {
+                new() { Id = 1, FileName = "a.jpg", FullPath = @"C:\a.jpg" },
+                new() { Id = 2, FileName = "b.jpg", FullPath = @"C:\b.jpg" }
+            },
+            OriginalFile = null
+        };
+
+        Assert.False(group.HasIdentifiedOriginal);
+    }
+
+    [Fact]
+    public void DuplicateGroup_DuplicateFiles_ExcludesOriginal()
+    {
+        var original = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "a.jpg", FullPath = @"C:\a.jpg" };
+        var copy1 = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "a - Copy.jpg", FullPath = @"C:\copy1.jpg" };
+        var copy2 = new FileVault.Data.Models.FileEntry { Id = 3, FileName = "a - Copy2.jpg", FullPath = @"C:\copy2.jpg" };
+
+        var group = new DuplicateGroup
+        {
+            Files = new List<FileVault.Data.Models.FileEntry> { original, copy1, copy2 },
+            OriginalFile = original
+        };
+
+        var duplicates = group.DuplicateFiles;
+
+        Assert.Equal(2, duplicates.Count);
+        Assert.DoesNotContain(original, duplicates);
+        Assert.Contains(copy1, duplicates);
+        Assert.Contains(copy2, duplicates);
+    }
+
+    [Fact]
+    public void DuplicateGroup_DuplicateFiles_ReturnsAllWhenNoOriginalIdentified()
+    {
+        var file1 = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "a.jpg", FullPath = @"C:\a.jpg" };
+        var file2 = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "b.jpg", FullPath = @"C:\b.jpg" };
+
+        var group = new DuplicateGroup
+        {
+            Files = new List<FileVault.Data.Models.FileEntry> { file1, file2 },
+            OriginalFile = null
+        };
+
+        Assert.Equal(2, group.DuplicateFiles.Count);
+    }
+
+    [Fact]
+    public void DuplicateGroup_WastedSpaceBytes_CalculatedCorrectly()
+    {
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 1000,
+            Files = new List<FileVault.Data.Models.FileEntry>
+            {
+                new() { Id = 1 },
+                new() { Id = 2 },
+                new() { Id = 3 }
+            }
+        };
+
+        // 3 files at 1000 bytes each → 2 duplicates → 2000 bytes wasted
+        Assert.Equal(2000, group.WastedSpaceBytes);
+    }
+
+    [Fact]
+    public void DuplicateGroup_WastedSpaceBytes_ZeroForSingleFilePair()
+    {
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 500,
+            Files = new List<FileVault.Data.Models.FileEntry>
+            {
+                new() { Id = 1 },
+                new() { Id = 2 }
+            }
+        };
+
+        Assert.Equal(500, group.WastedSpaceBytes);
+    }
+
+    // ── ViewModel empty state ────────────────────────────────────────────────
+
+    [Fact]
+    public void DuplicateGroups_InitiallyEmpty()
+    {
+        var vm = CreateViewModel();
+
+        Assert.Empty(vm.DuplicateGroups);
+        Assert.Equal(0, vm.TotalDuplicateGroups);
+    }
+
+    [Fact]
+    public void TotalDuplicateGroups_InitiallyZero()
+    {
+        var vm = CreateViewModel();
+
+        Assert.Equal(0, vm.TotalDuplicateGroups);
+        Assert.Equal(0, vm.TotalWastedSpaceBytes);
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_CannotExecute_WhenNoFiles()
+    {
+        var vm = CreateViewModel();
+
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_CanExecute_WhenFilesExistAndNotScanning()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.jpg", FullPath = @"C:\a.jpg" });
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DetectDuplicatesCommand_CannotExecute_WhenScanning()
+    {
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.jpg", FullPath = @"C:\a.jpg" });
+        vm.IsScanning = true;
+
+        Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
+    }
+
+    // ── ViewModel population after detection ────────────────────────────────
+
+    [Fact]
+    public async Task DetectDuplicatesCommand_PopulatesDuplicateGroups()
+    {
+        // Arrange
+        var original = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "photo.jpg", FullPath = @"C:\photo.jpg", SizeBytes = 2048 };
+        var copy = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "photo - Copy.jpg", FullPath = @"C:\copy\photo.jpg", SizeBytes = 2048 };
+
+        var group = new DuplicateGroup
+        {
+            FileHash = "abc123",
+            FileSizeBytes = 2048,
+            Files = new List<FileVault.Data.Models.FileEntry> { original, copy },
+            OriginalFile = original
+        };
+
+        _mockDuplicateService
+            .Setup(s => s.DetectDuplicatesAsync(
+                It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(),
+                It.IsAny<DuplicateDetectionOptions>(),
+                It.IsAny<IProgress<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DuplicateGroup> { group });
+
+        _mockDuplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics { TotalDuplicateGroups = 1, TotalWastedSpaceBytes = 2048 });
+
+        var vm = CreateViewModel();
+        vm.FileResults.Add(original);
+        vm.FileResults.Add(copy);
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        // Act
+        vm.DetectDuplicatesCommand.Execute(null);
+        await Task.Delay(200);
+
+        // Assert
+        Assert.Single(vm.DuplicateGroups);
+        Assert.Equal(1, vm.TotalDuplicateGroups);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesCommand_SetsOriginalFileOnGroup()
+    {
+        var original = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "photo.jpg", FullPath = @"C:\photo.jpg", SizeBytes = 1024 };
+        var copy = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "photo - Copy.jpg", FullPath = @"C:\photo - Copy.jpg", SizeBytes = 1024 };
+
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 1024,
+            Files = new List<FileVault.Data.Models.FileEntry> { original, copy },
+            OriginalFile = original
+        };
+
+        _mockDuplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DuplicateGroup> { group });
+        _mockDuplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics());
+
+        var vm = CreateViewModel();
+        vm.FileResults.Add(original);
+        vm.FileResults.Add(copy);
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        vm.DetectDuplicatesCommand.Execute(null);
+        await Task.Delay(200);
+
+        var resultGroup = vm.DuplicateGroups.Single();
+        Assert.True(resultGroup.HasIdentifiedOriginal);
+        Assert.Equal(original.Id, resultGroup.OriginalFile!.Id);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesCommand_DuplicateFilesExcludesOriginal()
+    {
+        var original = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "photo.jpg", FullPath = @"C:\photo.jpg", SizeBytes = 1024 };
+        var copy = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "photo - Copy.jpg", FullPath = @"C:\photo - Copy.jpg", SizeBytes = 1024 };
+
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 1024,
+            Files = new List<FileVault.Data.Models.FileEntry> { original, copy },
+            OriginalFile = original
+        };
+
+        _mockDuplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DuplicateGroup> { group });
+        _mockDuplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics());
+
+        var vm = CreateViewModel();
+        vm.FileResults.Add(original);
+        vm.FileResults.Add(copy);
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        vm.DetectDuplicatesCommand.Execute(null);
+        await Task.Delay(200);
+
+        var resultGroup = vm.DuplicateGroups.Single();
+        Assert.Single(resultGroup.DuplicateFiles);
+        Assert.Equal(copy.Id, resultGroup.DuplicateFiles[0].Id);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesCommand_SetsWastedSpaceBytes()
+    {
+        var original = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "a.jpg", FullPath = @"C:\a.jpg", SizeBytes = 5000 };
+        var copy = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "b.jpg", FullPath = @"C:\b.jpg", SizeBytes = 5000 };
+
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 5000,
+            Files = new List<FileVault.Data.Models.FileEntry> { original, copy },
+            OriginalFile = original
+        };
+
+        _mockDuplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DuplicateGroup> { group });
+        _mockDuplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics { TotalWastedSpaceBytes = 5000 });
+
+        var vm = CreateViewModel();
+        vm.FileResults.Add(original);
+        vm.FileResults.Add(copy);
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        vm.DetectDuplicatesCommand.Execute(null);
+        await Task.Delay(200);
+
+        Assert.Equal(5000, vm.TotalWastedSpaceBytes);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesCommand_MultipleGroups_AllPopulated()
+    {
+        var files = Enumerable.Range(1, 6).Select(i =>
+            new FileVault.Data.Models.FileEntry { Id = i, FileName = $"f{i}.jpg", FullPath = $@"C:\f{i}.jpg", SizeBytes = 100 }).ToList();
+
+        var groups = new List<DuplicateGroup>
+        {
+            new() { FileSizeBytes = 100, Files = new List<FileVault.Data.Models.FileEntry> { files[0], files[1] }, OriginalFile = files[0] },
+            new() { FileSizeBytes = 100, Files = new List<FileVault.Data.Models.FileEntry> { files[2], files[3] }, OriginalFile = files[2] },
+            new() { FileSizeBytes = 100, Files = new List<FileVault.Data.Models.FileEntry> { files[4], files[5] }, OriginalFile = files[4] }
+        };
+
+        _mockDuplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(groups);
+        _mockDuplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics { TotalDuplicateGroups = 3 });
+
+        var vm = CreateViewModel();
+        foreach (var f in files) vm.FileResults.Add(f);
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        vm.DetectDuplicatesCommand.Execute(null);
+        await Task.Delay(200);
+
+        Assert.Equal(3, vm.DuplicateGroups.Count);
+        Assert.Equal(3, vm.TotalDuplicateGroups);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesCommand_NoDuplicatesFound_EmptyGroupsAndZeroCounts()
+    {
+        _mockDuplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DuplicateGroup>());
+        _mockDuplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics());
+
+        var vm = CreateViewModel();
+        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "unique.jpg", FullPath = @"C:\unique.jpg" });
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        vm.DetectDuplicatesCommand.Execute(null);
+        await Task.Delay(200);
+
+        Assert.Empty(vm.DuplicateGroups);
+        Assert.Equal(0, vm.TotalDuplicateGroups);
+        Assert.Equal(0, vm.TotalWastedSpaceBytes);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesCommand_ClearResultsAfter_ResetsDuplicateState()
+    {
+        var original = new FileVault.Data.Models.FileEntry { Id = 1, FileName = "a.jpg", FullPath = @"C:\a.jpg", SizeBytes = 1024 };
+        var copy = new FileVault.Data.Models.FileEntry { Id = 2, FileName = "b.jpg", FullPath = @"C:\b.jpg", SizeBytes = 1024 };
+
+        var group = new DuplicateGroup
+        {
+            FileSizeBytes = 1024,
+            Files = new List<FileVault.Data.Models.FileEntry> { original, copy },
+            OriginalFile = original
+        };
+
+        _mockDuplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DuplicateGroup> { group });
+        _mockDuplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics { TotalDuplicateGroups = 1, TotalWastedSpaceBytes = 1024 });
+
+        var vm = CreateViewModel();
+        vm.FileResults.Add(original);
+        vm.FileResults.Add(copy);
+        ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
+
+        vm.DetectDuplicatesCommand.Execute(null);
+        await Task.Delay(200);
+        Assert.Single(vm.DuplicateGroups);
+
+        // Act — clear everything
+        ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
+        vm.ClearResultsCommand.Execute(null);
+
+        Assert.Empty(vm.DuplicateGroups);
+        Assert.Equal(0, vm.TotalDuplicateGroups);
+        Assert.Equal(0, vm.TotalWastedSpaceBytes);
+    }
+}

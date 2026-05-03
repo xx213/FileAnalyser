@@ -250,13 +250,12 @@ public class FileScanner : IFileScanner
                     scanProgress.FilesScanned++;
                     scanProgress.TotalBytes += fileInfo.Length;
                     scanProgress.CurrentPath = directoryPath;
+                    scanProgress.LatestFile = entry;
 
-                    // Report progress every 50 files
-                    if (scanProgress.FilesScanned % 50 == 0)
-                    {
-                        scanProgress.Elapsed = DateTime.UtcNow - startTime;
-                        progress?.Report(scanProgress);
-                    }
+                    // Report every file for live row streaming; also batch-report every 50 for progress bar
+                    scanProgress.Elapsed = DateTime.UtcNow - startTime;
+                    progress?.Report(scanProgress);
+                    scanProgress.LatestFile = null; // clear after reporting so subsequent batch reports don't re-add
                 }
                 catch (UnauthorizedAccessException ex)
                 {

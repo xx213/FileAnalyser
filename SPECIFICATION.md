@@ -70,7 +70,7 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 - Uses `Microsoft.VisualBasic.Interaction.InputBox` for folder selection
 
 **Scan Operations Card**
-- Three action buttons: "Start Scan" (green), "Cancel" (red), "Detect Duplicates" (blue)
+- Four action buttons: "Start Scan" (green), "Cancel" (red, enabled only while scanning), "Detect Duplicates" (blue), "Clear Results" (red, enabled only when results exist and not scanning)
 - Status message display in blue alert box
 - Progress bar showing scan completion percentage
 
@@ -82,17 +82,28 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
   - Wasted Space (orange, #FF9800)
 
 **File Results Card**
-- DataGrid displaying scanned files
-- Columns: File Name, Size (Bytes), Full Path, Modified Date
-- Minimum height: 300px
+- Inline filter row above the DataGrid:
+  - **Name** text field (bound to `NameFilter`, updates on keystroke)
+  - **Extension** text field (bound to `ExtensionFilter`, updates on keystroke)
+  - **Apply** button (green, bound to `ApplyFiltersCommand`)
+  - **Clear** button (grey, bound to `ClearFiltersCommand`)
+- DataGrid displaying scanned files inside a fixed-height (350px) vertical `ScrollViewer`
+  - DataGrid's own scroll bars disabled; outer `ScrollViewer` owns all scrolling
+- Columns: File Name, **Type** (extension), Size (Bytes), Full Path, Modified Date
+- Row count footer label
 - Row height: 35px
 - Clean borders and gridlines
 
 **Duplicate Groups Card**
-- Displays detected duplicate groups
-- Each group shown in light gray box
-- Shows file count and wasted space per group
-- Expandable/collapsible (via ItemsControl)
+- Displays detected duplicate groups using `DuplicateGroupDetailControl` (one per group)
+- Empty state: shows "No duplicates found yet. Run 'Detect Duplicates' after scanning." when `TotalDuplicateGroups == 0`
+- Each group rendered by `DuplicateGroupDetailControl` with `DataContext="{Binding}"` (not the DependencyProperty)
+- **Header** (green, `#E8F5E9`): shows `Files.Count` and `WastedSpaceBytes`
+- **Original File section** (green, `#F1F8E9`): visible when `HasIdentifiedOriginal` is `true`; displays `OriginalFile.FullPath`, `LastModified`, `SizeBytes`; Keep / Protect buttons
+- **Duplicate Copies section** (red, `#FFEBEE`): lists all entries in `DuplicateFiles` (original excluded); Delete button per copy
+- `HasIdentifiedOriginal` is `false` → original section hidden and an error message shown instead
+- `WastedSpaceBytes = FileSizeBytes × (Files.Count − 1)`
+- `DuplicateFiles` excludes `OriginalFile` by `Id`; returns all files when no original identified
 
 #### 3. **WPF Styles Implemented**
 
@@ -100,6 +111,7 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 - ModernButtonStyle: Base button style with hover/pressed/disabled states
 - SuccessButtonStyle: Green button variant (#28A745)
 - DangerButtonStyle: Red button variant (#DC3545)
+- SecondaryButtonStyle: Grey button variant (#6C757D)
 - ModernTextBoxStyle: Input field with focus border
 - CardStyle: Container for content sections
 ```
@@ -151,6 +163,9 @@ Phase 5 Week 2 delivers modern Bootstrap-style user interface components for dup
 | StartScanCommand | ✅ Working | Start Scan Button | !IsScanning && FolderPath valid && Directory exists |
 | CancelScanCommand | ✅ Working | Cancel Button | IsScanning == true |
 | DetectDuplicatesCommand | ✅ Working | Detect Duplicates Button | FileResults.Count > 0 && !IsScanning |
+| ClearResultsCommand | ✅ Working | Clear Results Button | FileResults.Count > 0 && !IsScanning |
+| ApplyFiltersCommand | ✅ Working | Apply Button (File Results) | FileResults.Count > 0 |
+| ClearFiltersCommand | ✅ Working | Clear Button (File Results) | Always enabled |
 
 ---
 
@@ -229,18 +244,16 @@ Grid (2 rows)
 ## Known Limitations & Future Enhancements
 
 ### Current Limitations
-1. **Folder Picker**: Uses InputBox dialog (not native folder browser)
-   - *Future*: Replace with native Windows folder picker dialog
-
-2. **Duplicate Group Actions**: Not yet implemented
+1. **Duplicate Group Actions**: Not yet implemented
    - *Future*: Keep original, Delete duplicates, Protect files
 
-3. **File Type Filtering**: Available in ViewModel, not in UI
-   - *Future*: Add filter UI panel
+2. **Filter UI**: Basic name/extension filters implemented; date range and size range filters available in ViewModel but not yet surfaced in UI
 
 ### Planned Enhancements
 - Dark mode support
 - Custom theme colors
+- Date range and min/max size filter controls in File Results card
+- Cloud/local file toggle filters in File Results card
 - Keyboard shortcuts
 - Drag-and-drop folder selection
 - Context menus for file operations

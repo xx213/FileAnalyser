@@ -53,6 +53,11 @@ public class ScanProgress
     public bool IsComplete { get; set; }
 
     /// <summary>
+    /// Gets or sets the most recently discovered file entry (for live streaming to UI).
+    /// </summary>
+    public FileVault.Data.Models.FileEntry? LatestFile { get; set; }
+
+    /// <summary>
     /// Calculates files scanned per second.
     /// </summary>
     public double FilesPerSecond => Elapsed.TotalSeconds > 0 ? FilesScanned / Elapsed.TotalSeconds : 0;

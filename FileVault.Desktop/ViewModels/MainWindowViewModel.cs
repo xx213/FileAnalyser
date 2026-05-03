@@ -117,6 +117,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsScanning));
                 ((RelayCommand)StartScanCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)CancelScanCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
             }
         }
     }
@@ -564,6 +565,11 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public ICommand ClearFiltersCommand { get; }
 
+    /// <summary>
+    /// Gets the command to clear all found files from the results list.
+    /// </summary>
+    public ICommand ClearResultsCommand { get; }
+
     private CancellationTokenSource? _scanCancellationTokenSource;
 
     /// <summary>
@@ -597,6 +603,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         ToggleAdvancedStatisticsCommand = new RelayCommand(() => ShowAdvancedStatistics = !ShowAdvancedStatistics);
         ApplyFiltersCommand = new RelayCommand(async () => await ApplyFiltersAsync(), () => FileResults.Count > 0);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
+        ClearResultsCommand = new RelayCommand(ClearResults, () => FileResults.Count > 0 && !IsScanning);
     }
 
     /// <summary>
@@ -699,6 +706,25 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         _scanCancellationTokenSource = new CancellationTokenSource();
 
+        // Create scan job record in DB before starting (DB must exist)
+        var scanJob = new ScanJob
+        {
+            StartPath = FolderPath,
+            Status = "Running",
+            IsRecursive = true
+        };
+
+        try
+        {
+            await _scanJobRepository.AddAsync(scanJob);
+            System.Diagnostics.Debug.WriteLine($"[SCAN] Created scan job with ID {scanJob.Id}");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[SCAN] Could not create scan job in DB: {ex.Message}");
+            // Non-fatal: continue scan even if DB is unavailable
+        }
+
         try
         {
             StatusMessage = $"Scanning {FolderPath}...";
@@ -710,67 +736,116 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 BatchSize = 500
             };
 
-            var progress = new Progress<ScanProgress>(OnScanProgress);
+            // Stream each discovered file straight to the DataGrid via progress callback
+            var progress = new Progress<ScanProgress>(p =>
+            {
+                OnScanProgress(p);
 
-            // Perform the scan
+                if (p.LatestFile != null)
+                {
+                    var file = p.LatestFile;
+                    if (System.Windows.Application.Current?.Dispatcher != null)
+                    {
+                        System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
+                        {
+                            FileResults.Add(file);
+                        });
+                    }
+                    else
+                    {
+                        FileResults.Add(file);
+                    }
+                }
+            });
+
             var files = await _fileScanner.ScanAsync(
                 FolderPath,
                 options,
                 progress,
                 _scanCancellationTokenSource.Token);
 
-            // Create scan job record
-            var scanJob = new ScanJob
-            {
-                StartPath = FolderPath,
-                Status = "Completed",
-                TotalFilesFound = files.Count,
-                IsRecursive = true,
-                CompletedAt = DateTime.UtcNow
-            };
+            System.Diagnostics.Debug.WriteLine($"[SCAN] Scanner returned {files.Count} files");
 
-            await _scanJobRepository.AddAsync(scanJob);
-
-            // Save files to database ONE AT A TIME and add to UI
-            if (files.Count > 0)
+            // Ensure every file is in FileResults (progress fires every 50 files;
+            // files found between the last batch and end of scan need to be added)
+            if (System.Windows.Application.Current?.Dispatcher != null)
             {
-                foreach (var file in files)
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
                 {
-                    try
+                    var existing = new HashSet<string>(FileResults.Select(f => f.FullPath));
+                    foreach (var file in files)
                     {
-                        // Associate with scan job
-                        file.ScanJobId = scanJob.Id;
-
-                        // Save to database immediately
-                        await _fileEntryRepository.AddAsync(file);
-
-                        // Add to UI collection immediately
-                        FileResults.Add(file);
+                        if (!existing.Contains(file.FullPath))
+                            FileResults.Add(file);
                     }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"Error saving file {file.FileName}: {ex.Message}");
-                    }
-                }
+                    TotalFilesFound = FileResults.Count;
+                    ScanProgress = 100;
+                    StatusMessage = $"Scan complete: {FileResults.Count} files found";
+                });
+            }
+            else
+            {
+                TotalFilesFound = files.Count;
+                ScanProgress = 100;
+                StatusMessage = $"Scan complete: {files.Count} files found";
             }
 
-            // Update database info to show connection status
-            InitializeDatabaseInfo();
+            System.Diagnostics.Debug.WriteLine($"[SCAN] FileResults populated with {FileResults.Count} items");
 
-            // Set progress to 100 immediately after scan
-            ScanProgress = 100;
-            StatusMessage = $"Scan complete: {files.Count} files found and saved to database";
-
-            // Run statistics analysis in background (don't block UI)
+            // Persist to DB and run statistics in a background task
+            var filesToSave = files.ToList();
+            var jobId = scanJob.Id;
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    await AnalyzeStatisticsAsync(files, CancellationToken.None);
+                    int savedCount = 0;
+                    foreach (var file in filesToSave)
+                    {
+                        try
+                        {
+                            file.ScanJobId = jobId;
+                            await _fileEntryRepository.AddAsync(file);
+                            savedCount++;
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[SCAN] Error saving file {file.FileName}: {ex.Message}");
+                        }
+                    }
+
+                    System.Diagnostics.Debug.WriteLine($"[SCAN] Background save complete: {savedCount}/{filesToSave.Count}");
+
+                    // Update scan job status
+                    try
+                    {
+                        scanJob.Status = "Completed";
+                        scanJob.TotalFilesFound = savedCount;
+                        scanJob.CompletedAt = DateTime.UtcNow;
+                        await _scanJobRepository.UpdateAsync(scanJob);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SCAN] Error updating scan job: {ex.Message}");
+                    }
+
+                    if (System.Windows.Application.Current?.Dispatcher != null)
+                        System.Windows.Application.Current.Dispatcher.Invoke(InitializeDatabaseInfo);
+                    else
+                        InitializeDatabaseInfo();
+
+                    try
+                    {
+                        await AnalyzeStatisticsAsync(filesToSave, CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[SCAN] Statistics analysis error: {ex.Message}");
+                    }
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Statistics analysis error: {ex.Message}");
+                    System.Diagnostics.Debug.WriteLine($"[SCAN] Background save task error: {ex.Message}");
                 }
             });
         }
@@ -786,6 +861,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             StatusMessage = $"Error: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine($"[SCAN] Fatal scan error: {ex}");
         }
         finally
         {
@@ -801,6 +877,27 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private void CancelScan()
     {
         _scanCancellationTokenSource?.Cancel();
+    }
+
+    /// <summary>
+    /// Clears all discovered files from the results list and resets related state.
+    /// </summary>
+    private void ClearResults()
+    {
+        FileResults.Clear();
+        DuplicateGroups.Clear();
+        OriginalFiles.Clear();
+        FilteredResults.Clear();
+        TotalFilesFound = 0;
+        TotalBytesScanned = 0;
+        TotalDuplicateGroups = 0;
+        TotalWastedSpaceBytes = 0;
+        ScanProgress = 0;
+        FilterSummary = "No filters applied";
+        StatusMessage = "Results cleared";
+        ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)ApplyFiltersCommand).RaiseCanExecuteChanged();
     }
 
     /// <summary>

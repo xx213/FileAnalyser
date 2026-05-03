@@ -127,6 +127,10 @@ public class MainWindowViewModelIntegrationTests : IDisposable
             var task = (Task)method.Invoke(viewModel, null);
             await task;
             System.Diagnostics.Debug.WriteLine($"[VMTEST] ✓ Scan completed via reflection");
+
+            // Wait for background task to complete (files are added in background)
+            await Task.Delay(3000);
+            System.Diagnostics.Debug.WriteLine($"[VMTEST] ✓ Waited for background file save");
         }
         else
         {

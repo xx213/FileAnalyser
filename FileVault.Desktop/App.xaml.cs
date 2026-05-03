@@ -25,6 +25,13 @@ public partial class App : Application
         ConfigureServices(services);
         _serviceProvider = services.BuildServiceProvider();
 
+        // Ensure the SQLite database exists (creates it on first run)
+        using (var scope = _serviceProvider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FileVaultContext>();
+            db.Database.EnsureCreated();
+        }
+
         // Create and show the main window with injected ViewModel
         var mainWindow = new MainWindow
         {
