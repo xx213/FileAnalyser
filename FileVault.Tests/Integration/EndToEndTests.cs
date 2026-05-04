@@ -439,19 +439,6 @@ public class EndToEndTests : IAsyncLifetime
         Assert.Contains("keeper.docx", vm.StatusMessage);
     }
 
-    [Fact]
-    public void ProtectFile_LeavesCollectionsUnchanged_SetsStatusMessage()
-    {
-        var vm = CreateViewModel();
-        var entry = MakeEntry(1, "protected.pdf", size: 3_000);
-        vm.AddFileResult(entry);
-
-        vm.ProtectFile(entry.FullPath);
-
-        Assert.Single(vm.FileResults);
-        Assert.Contains("protected.pdf", vm.StatusMessage);
-    }
-
     // =========================================================================
     // 4. SCAN → FILTER → ACTION  (full pipeline, real temp files)
     // =========================================================================

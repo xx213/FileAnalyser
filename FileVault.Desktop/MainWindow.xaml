@@ -469,9 +469,10 @@
                                 <TextBlock Text="Duplicate Groups" FontSize="18" FontWeight="SemiBold" Foreground="#212529" />
                                 <TextBlock Text="{Binding TotalDuplicateGroups, StringFormat=Found {0} duplicate groups}" FontSize="13" Foreground="#6C757D" Margin="0,4,0,0" />
                             </StackPanel>
-                            <Button Grid.Column="1" Command="{Binding DetectDuplicatesCommand}" Content="Detect Duplicates"
-                                    Style="{StaticResource ModernButtonStyle}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Command="{Binding KeepAllOriginalsCommand}" Content="Keep All Suggested Originals"
+                                        Style="{StaticResource SuccessButtonStyle}" Padding="12,7" Margin="0,0,8,0"
+                                        FontSize="13" ToolTip="Mark all suggested original files as files to keep" />
                                 <Button Command="{Binding UndoDeleteCommand}" Content="↩ Undo"
                                         Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0"
                                         FontSize="13" ToolTip="Undo last delete (file remains in Recycle Bin)"

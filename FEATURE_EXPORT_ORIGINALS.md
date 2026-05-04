@@ -11,6 +11,9 @@ As a user, I want to select all the original files (as determined by the duplica
 - Show progress and completion status to the user.
 - Handle errors gracefully (e.g., file access denied, file not found).
 - Do not overwrite files in the destination if they already exist; prompt the user or skip with a warning.
+- Add a button labeled **"Keep All Suggested Originals"** in the duplicate groups area.
+- When clicked, mark every currently suggested original file as a file to keep in a single action.
+- Reuse the existing single-file keep workflow so bulk keep and per-file keep behave consistently.
 
 ## Non-Functional Requirements
 - The operation should be performant and not block the UI (run as an async/background task).
@@ -37,6 +40,8 @@ As a user, I want to select all the original files (as determined by the duplica
 - The export service correctly calculates the relative path for each file.
 - The export service skips files that already exist in the destination and logs a warning.
 - The MainWindowViewModel ExportOriginalsCommand is present, can execute, and calls the export service as expected.
+- The MainWindowViewModel KeepAllOriginalsCommand is present and can execute when suggested originals exist.
+- The bulk keep action updates the status message to reflect how many suggested originals were marked to keep.
 
 ### Integration/UI Tests
 - Clicking "Export All Originals" opens the folder selection dialog.

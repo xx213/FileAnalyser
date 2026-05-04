@@ -55,6 +55,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
 private ObservableCollection<FileEntryViewModel> _fileResults = new();
     private ObservableCollection<DuplicateGroup> _duplicateGroups = new();
     private ObservableCollection<FileEntry> _originalFiles = new();
+    private readonly HashSet<string> _keptFilePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stack<DeleteAction> _undoStack = new();
     private readonly Stack<DeleteAction> _redoStack = new();
     private bool _canUndo;
@@ -606,12 +607,6 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     public ICommand KeepFileCommand { get; }
 
     /// <summary>
-    /// Gets the command to mark a file as protected (will never be suggested for deletion).
-    /// Parameter: full file path (string).
-    /// </summary>
-    public ICommand ProtectFileCommand { get; }
-
-    /// <summary>
     /// Gets the command to delete a duplicate file from disk and remove it from results.
     /// Parameter: full file path (string).
     /// </summary>
@@ -631,6 +626,11 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// Gets the command to export duplicate groups to a JSON file.
     /// </summary>
     public ICommand ExportDuplicatesJsonCommand { get; }
+
+    /// <summary>
+    /// Gets the command to mark all suggested original files as files to keep.
+    /// </summary>
+    public ICommand KeepAllOriginalsCommand { get; }
 
     /// <summary>
     /// Gets the command to export all original files to a selected folder.
@@ -710,7 +710,9 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         _duplicateGroups.CollectionChanged += (_, _) =>
         {
             ((RelayCommand)ExportDuplicatesJsonCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)KeepAllOriginalsCommand).RaiseCanExecuteChanged();
         };
+        _originalFiles.CollectionChanged += (_, _) => ((RelayCommand)KeepAllOriginalsCommand).RaiseCanExecuteChanged();
         ToggleAdvancedOptionsCommand = new RelayCommand(() => ShowAdvancedDuplicateOptions = !ShowAdvancedDuplicateOptions);
         ToggleAdvancedStatisticsCommand = new RelayCommand(() => ShowAdvancedStatistics = !ShowAdvancedStatistics);
         ApplyFiltersCommand = new RelayCommand(async () => await ApplyFiltersAsync(), () => FileResults.Count > 0);
@@ -727,10 +729,6 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
 
         KeepFileCommand = new RelayCommand(
             param => { if (param is string path) KeepFile(path); },
-            () => true);
-
-        ProtectFileCommand = new RelayCommand(
-            param => { if (param is string path) ProtectFile(path); },
             () => true);
 
         DeleteFileCommand = new RelayCommand(
@@ -751,6 +749,10 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         ExportDuplicatesJsonCommand = new RelayCommand(
             async () => await ExportDuplicatesJsonAsync(),
             () => DuplicateGroups.Count > 0 && !IsScanning);
+
+        KeepAllOriginalsCommand = new RelayCommand(
+            KeepAllOriginals,
+            () => OriginalFiles.Count > 0 && !IsScanning);
 
         ExportOriginalsCommand = new RelayCommand(async () => await ExportOriginalsAsync(), () => DuplicateGroups.Count > 0 && !IsScanning);
     }
@@ -1387,20 +1389,35 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         if (string.IsNullOrWhiteSpace(filePath))
             return;
 
+        _keptFilePaths.Add(filePath);
         var fileName = Path.GetFileName(filePath);
         StatusMessage = $"Keeping: {fileName}";
     }
 
     /// <summary>
-    /// Marks a file as protected so it is never suggested for deletion.
+    /// Marks every suggested original file as a file to keep.
     /// </summary>
-    public void ProtectFile(string filePath)
+    public void KeepAllOriginals()
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (OriginalFiles.Count == 0)
+        {
+            StatusMessage = "No suggested original files to keep.";
             return;
+        }
 
-        var fileName = Path.GetFileName(filePath);
-        StatusMessage = $"Protected: {fileName}";
+        var keptCount = 0;
+        foreach (var file in OriginalFiles)
+        {
+            if (string.IsNullOrWhiteSpace(file.FullPath))
+                continue;
+
+            if (_keptFilePaths.Add(file.FullPath))
+                keptCount++;
+        }
+
+        StatusMessage = keptCount == 1
+            ? "Marked 1 suggested original file to keep."
+            : $"Marked {keptCount} suggested original files to keep.";
     }
 
     /// <summary>

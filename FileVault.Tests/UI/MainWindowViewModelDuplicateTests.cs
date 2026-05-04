@@ -453,5 +453,24 @@ public class MainWindowViewModelDuplicateTests
             Assert.True(duplicateVm.IsMarkedDuplicate);
             Assert.Equal("⧉", duplicateVm.StatusIcon);
         }
+
+        [Fact]
+        public void KeepAllOriginalsCommand_CanExecute_WhenOriginalFilesExist()
+        {
+            _viewModel.OriginalFiles.Add(new FileEntry { Id = 1, FileName = "original.txt", FullPath = "C:\\original.txt" });
+
+            Assert.True(_viewModel.KeepAllOriginalsCommand.CanExecute(null));
+        }
+
+        [Fact]
+        public void KeepAllOriginals_MarksAllSuggestedOriginals_ToKeep()
+        {
+            _viewModel.OriginalFiles.Add(new FileEntry { Id = 1, FileName = "original1.txt", FullPath = "C:\\original1.txt" });
+            _viewModel.OriginalFiles.Add(new FileEntry { Id = 2, FileName = "original2.txt", FullPath = "C:\\original2.txt" });
+
+            _viewModel.KeepAllOriginals();
+
+            Assert.Contains("Marked 2 suggested original files to keep.", _viewModel.StatusMessage);
+        }
     }
 

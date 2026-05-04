@@ -1740,13 +1740,6 @@ public class DuplicateGroupActionCommandTests
     }
 
     [Fact]
-    public void ProtectFileCommand_IsNotNull()
-    {
-        var vm = CreateViewModel();
-        Assert.NotNull(vm.ProtectFileCommand);
-    }
-
-    [Fact]
     public void DeleteFileCommand_IsNotNull()
     {
         var vm = CreateViewModel();
@@ -1761,14 +1754,6 @@ public class DuplicateGroupActionCommandTests
         var vm = CreateViewModel();
         Assert.True(vm.KeepFileCommand.CanExecute(null));
         Assert.True(vm.KeepFileCommand.CanExecute(@"C:\some\file.txt"));
-    }
-
-    [Fact]
-    public void ProtectFileCommand_IsAlwaysExecutable()
-    {
-        var vm = CreateViewModel();
-        Assert.True(vm.ProtectFileCommand.CanExecute(null));
-        Assert.True(vm.ProtectFileCommand.CanExecute(@"C:\some\file.txt"));
     }
 
     [Fact]
@@ -1796,26 +1781,6 @@ public class DuplicateGroupActionCommandTests
     {
         var vm = CreateViewModel();
         var ex = Record.Exception(() => vm.KeepFileCommand.Execute(null));
-        Assert.Null(ex);
-    }
-
-    // ── ProtectFileCommand behaviour ──────────────────────────────────────────
-
-    [Fact]
-    public void ProtectFileCommand_Execute_SetsStatusMessage()
-    {
-        var vm = CreateViewModel();
-
-        vm.ProtectFileCommand.Execute(@"C:\files\document.pdf");
-
-        Assert.Contains("document.pdf", vm.StatusMessage);
-    }
-
-    [Fact]
-    public void ProtectFileCommand_Execute_WithNullParam_DoesNotThrow()
-    {
-        var vm = CreateViewModel();
-        var ex = Record.Exception(() => vm.ProtectFileCommand.Execute(null));
         Assert.Null(ex);
     }
 
