@@ -335,7 +335,6 @@
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="Export:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <Button Command="{Binding ExportCsvCommand}" Content="📄 CSV" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13" />
-                            Content="{}{} JSON"
                             <Button Command="{Binding ExportDuplicatesJsonCommand}" Content="🔁 Duplicates JSON" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" FontSize="13" />
                         </StackPanel>
                     </StackPanel>

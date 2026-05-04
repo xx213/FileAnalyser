@@ -400,47 +400,32 @@ public class DuplicateDetectionServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Test: Original file is identified by earliest creation date.
+    /// <summary>
+    /// Test: Original file is identified by shortest base file name (no suffixes).
     /// </summary>
     [Fact]
-    public async Task DetectDuplicatesAsync_MultipleIdenticalFiles_IdentifiesEarliestAsOriginal()
+    public async Task DetectDuplicatesAsync_MultipleFilesWithSuffixes_IdentifiesShortestBaseNameAsOriginal()
     {
         // Arrange
-        var file1Path = Path.Combine(_testDirectory, "file1.txt");
-        var file2Path = Path.Combine(_testDirectory, "file2.txt");
-        var file3Path = Path.Combine(_testDirectory, "file3.txt");
-        const string content = "duplicate content";
-
-        // Create files with different modification times
-        File.WriteAllText(file1Path, content);
-        var file1Info = new FileInfo(file1Path);
-
-        // Create file2 (newer)
-        File.WriteAllText(file2Path, content);
-        File.SetLastWriteTimeUtc(file2Path, file1Info.LastWriteTimeUtc.AddSeconds(10));
-
-        // Create file3 (newest)
-        File.WriteAllText(file3Path, content);
-        File.SetLastWriteTimeUtc(file3Path, file1Info.LastWriteTimeUtc.AddSeconds(20));
-
-        var file1Time = File.GetLastWriteTimeUtc(file1Path);
-        var file2Time = File.GetLastWriteTimeUtc(file2Path);
-        var file3Time = File.GetLastWriteTimeUtc(file3Path);
-
+        var content = "duplicate content";
+        var fileOriginal = Path.Combine(_testDirectory, "file.txt");
+        var fileCopy = Path.Combine(_testDirectory, "file-copy.txt");
+        var fileAsdf = Path.Combine(_testDirectory, "file-asdf.txt");
+        File.WriteAllText(fileOriginal, content);
+        File.WriteAllText(fileCopy, content);
+        File.WriteAllText(fileAsdf, content);
         var files = new List<FileEntry>
         {
-            new() { Id = 1, FileName = "file1.txt", FullPath = file1Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = file1Time },
-            new() { Id = 2, FileName = "file2.txt", FullPath = file2Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = file2Time },
-            new() { Id = 3, FileName = "file3.txt", FullPath = file3Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = file3Time }
+            new() { Id = 1, FileName = "file.txt", FullPath = fileOriginal, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = DateTime.UtcNow.AddMinutes(-10) },
+            new() { Id = 2, FileName = "file-copy.txt", FullPath = fileCopy, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = DateTime.UtcNow.AddMinutes(-5) },
+            new() { Id = 3, FileName = "file-asdf.txt", FullPath = fileAsdf, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = DateTime.UtcNow.AddMinutes(-1) }
         };
-
         // Act
         var duplicates = await _service.DetectDuplicatesAsync(files);
-
         // Assert
         Assert.Single(duplicates);
         Assert.NotNull(duplicates[0].OriginalFile);
-        Assert.Equal("file1.txt", duplicates[0].OriginalFile!.FileName);
+        Assert.Equal("file.txt", duplicates[0].OriginalFile!.FileName);
         Assert.Equal(3, duplicates[0].Files.Count);
         Assert.Equal(2, duplicates[0].DuplicateFiles.Count);
     }

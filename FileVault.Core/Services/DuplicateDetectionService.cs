@@ -223,27 +223,44 @@ public class DuplicateDetectionService : IDuplicateDetectionService
 
     /// <summary>
     /// Determines the original file in a duplicate group.
-    /// Strategy: Earliest created date first, then alphabetically by path, then first in list.
+    /// Strategy: Shortest base file name (before any suffixes like '-copy', '-asdf', etc.) is considered original.
+    /// If there are ties, earliest last modified date, then alphabetically by path, then first in list.
     /// </summary>
     private static FileEntry DetermineOriginalFile(List<FileEntry> duplicateGroup)
     {
-        // Strategy 1: Earliest creation date (most likely the original)
-        var byDate = duplicateGroup
-            .OrderBy(f => f.LastModified)
-            .FirstOrDefault();
+        // Helper to get base name (before first dash or dot, not including extension)
+        string GetBaseName(string fileName)
+        {
+            var name = System.IO.Path.GetFileNameWithoutExtension(fileName);
+            var dashIdx = name.IndexOf('-');
+            if (dashIdx > 0)
+                name = name.Substring(0, dashIdx);
+            return name;
+        }
 
-        if (byDate != null)
-            return byDate;
+        // Strategy 1: Shortest base name (original)
+        var byBaseName = duplicateGroup
+            .OrderBy(f => GetBaseName(f.FileName).Length)
+            .ThenBy(f => GetBaseName(f.FileName), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var shortestBaseLen = GetBaseName(byBaseName[0].FileName).Length;
+        var shortestBaseGroup = byBaseName.Where(f => GetBaseName(f.FileName).Length == shortestBaseLen).ToList();
+        if (shortestBaseGroup.Count == 1)
+            return shortestBaseGroup[0];
 
-        // Strategy 2: Alphabetically first path (fallback for same date)
-        var byPath = duplicateGroup
-            .OrderBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
+        // If tie, use earliest last modified date
+        var byDate = shortestBaseGroup.OrderBy(f => f.LastModified).ToList();
+        var earliestDate = byDate[0].LastModified;
+        var earliestDateGroup = byDate.Where(f => f.LastModified == earliestDate).ToList();
+        if (earliestDateGroup.Count == 1)
+            return earliestDateGroup[0];
 
+        // If still tie, use alphabetically first path
+        var byPath = earliestDateGroup.OrderBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
         if (byPath != null)
             return byPath;
 
-        // Strategy 3: Return first in list (final fallback)
+        // Fallback
         return duplicateGroup.First();
     }
 
