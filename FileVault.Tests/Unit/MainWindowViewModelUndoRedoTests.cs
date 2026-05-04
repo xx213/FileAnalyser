@@ -49,7 +49,7 @@ public class MainWindowViewModelUndoRedoTests
     // Helper: add file + group to vm collections
     private static void AddToVm(MainWindowViewModel vm, FileEntry file, DuplicateGroup group)
     {
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         if (!vm.DuplicateGroups.Contains(group))
             vm.DuplicateGroups.Add(group);
     }
@@ -122,7 +122,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
 
         vm.DeleteFile(file.FullPath);
 
@@ -134,7 +134,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
 
         vm.DeleteFile(file.FullPath);
 
@@ -146,7 +146,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("target.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
 
         vm.DeleteFile(file.FullPath);
 
@@ -160,8 +160,8 @@ public class MainWindowViewModelUndoRedoTests
         var orig   = MakeFile("orig.txt");
         var dup    = MakeFile("dup.txt");
         var group  = MakeGroup(orig, dup);
-        vm.FileResults.Add(orig);
-        vm.FileResults.Add(dup);
+        vm.AddFileResult(orig);
+        vm.AddFileResult(dup);
         vm.DuplicateGroups.Add(group);
 
         vm.DeleteFile(dup.FullPath);
@@ -176,7 +176,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
         vm.UndoDelete();
@@ -191,8 +191,8 @@ public class MainWindowViewModelUndoRedoTests
         var orig = MakeFile("orig.txt");
         var dup  = MakeFile("dup.txt");
         var grp  = MakeGroup(orig, dup);
-        vm.FileResults.Add(orig);
-        vm.FileResults.Add(dup);
+        vm.AddFileResult(orig);
+        vm.AddFileResult(dup);
         vm.DuplicateGroups.Add(grp);
 
         vm.DeleteFile(dup.FullPath);
@@ -209,7 +209,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
         vm.UndoDelete();
@@ -222,7 +222,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
         vm.UndoDelete();
@@ -235,7 +235,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("target.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
         vm.UndoDelete();
@@ -250,9 +250,9 @@ public class MainWindowViewModelUndoRedoTests
         var f0 = MakeFile("file0.txt");
         var f1 = MakeFile("file1.txt");
         var f2 = MakeFile("file2.txt");
-        vm.FileResults.Add(f0);
-        vm.FileResults.Add(f1);
-        vm.FileResults.Add(f2);
+        vm.AddFileResult(f0);
+        vm.AddFileResult(f1);
+        vm.AddFileResult(f2);
 
         // Delete the middle entry
         vm.DeleteFile(f1.FullPath);
@@ -268,8 +268,8 @@ public class MainWindowViewModelUndoRedoTests
         var orig = MakeFile("orig.txt");
         var dup  = MakeFile("dup.txt");
         var grp  = MakeGroup(orig, dup);
-        vm.FileResults.Add(orig);
-        vm.FileResults.Add(dup);
+        vm.AddFileResult(orig);
+        vm.AddFileResult(dup);
         vm.DuplicateGroups.Add(grp);
 
         vm.DeleteFile(dup.FullPath);
@@ -285,7 +285,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
 
@@ -299,7 +299,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
 
@@ -313,7 +313,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("dup.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
 
@@ -327,7 +327,7 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("target.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
 
@@ -344,8 +344,8 @@ public class MainWindowViewModelUndoRedoTests
         var vm = CreateVm();
         var f1 = MakeFile("a.txt");
         var f2 = MakeFile("b.txt");
-        vm.FileResults.Add(f1);
-        vm.FileResults.Add(f2);
+        vm.AddFileResult(f1);
+        vm.AddFileResult(f2);
 
         vm.DeleteFile(f1.FullPath);
         vm.DeleteFile(f2.FullPath);
@@ -363,8 +363,8 @@ public class MainWindowViewModelUndoRedoTests
         var vm = CreateVm();
         var f1 = MakeFile("a.txt");
         var f2 = MakeFile("b.txt");
-        vm.FileResults.Add(f1);
-        vm.FileResults.Add(f2);
+        vm.AddFileResult(f1);
+        vm.AddFileResult(f2);
 
         vm.DeleteFile(f1.FullPath);
         vm.UndoDelete();             // redo stack now has f1
@@ -389,10 +389,11 @@ public class MainWindowViewModelUndoRedoTests
     {
         var vm   = CreateVm();
         var file = MakeFile("a.txt");
-        vm.FileResults.Add(file);
+        vm.AddFileResult(file);
 
         vm.RedoDelete(); // should be a no-op
 
         Assert.Single(vm.FileResults);
     }
 }
+

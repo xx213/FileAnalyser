@@ -1,0 +1,16 @@
+<UserControl x:Class="FileVault.Desktop.Views.DuplicateFilesCollapsibleGroup"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:FileVault.Desktop.Views"
+             xmlns:vm="clr-namespace:FileVault.Desktop.ViewModels"
+             x:Name="Root">
+    <Expander Header="Duplicate Files" IsExpanded="False">
+        <ItemsControl ItemsSource="{Binding DuplicateFiles, ElementName=Root}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding FileName}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Expander>
+</UserControl>

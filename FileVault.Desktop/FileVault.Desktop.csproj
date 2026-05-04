@@ -23,4 +23,11 @@
     <RuntimeHostConfigurationOption Include="System.Globalization.Invariant" Value="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="Views\DuplicateFilesCollapsibleGroup.xaml.cs" />
+    <Page Remove="Views\DuplicateFilesCollapsibleGroup.xaml" />
+    <Compile Remove="Views\DuplicateGroupContainer.xaml.cs" />
+    <Page Remove="Views\DuplicateGroupContainer.xaml" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,50 @@
+# Feature: Export All Original Files to New Folder
+
+## User Story
+As a user, I want to select all the original files (as determined by the duplicate detection logic) and copy them, preserving their folder structure, to a new folder of my choice. This should be accessible via a button in the UI, and use the existing folder selection component.
+
+## Functional Requirements
+- Add a button labeled **"Export All Originals"** to the UI.
+- When clicked, prompt the user to select a destination folder (reuse the current folder selection component).
+- For each duplicate group, select the file identified as the original (using the shortest base name logic).
+- Copy each original file to the selected destination, preserving the original folder structure relative to the root scan folder.
+- Show progress and completion status to the user.
+- Handle errors gracefully (e.g., file access denied, file not found).
+- Do not overwrite files in the destination if they already exist; prompt the user or skip with a warning.
+
+## Non-Functional Requirements
+- The operation should be performant and not block the UI (run as an async/background task).
+- The UI should remain responsive and provide feedback (progress bar, status messages).
+- Large file sets should be supported efficiently.
+
+## Security Considerations
+- Validate the destination path to prevent directory traversal or writing outside the selected folder.
+- Ensure the application does not copy files to system or protected directories without explicit user consent.
+- Handle file access permissions securely; do not expose sensitive file paths in error messages.
+- Do not retain or log file contents.
+
+## Technical Considerations
+- Reuse the existing folder selection dialog/component.
+- Use the duplicate detection service to get the list of original files.
+- Use .NET’s file I/O APIs for copying, ensuring async operations.
+- Maintain the folder structure by calculating the relative path from the scan root to each original file.
+- Consider using a service class for the export logic to keep UI code clean.
+
+## Test Cases
+
+### Unit Tests
+- Given a set of duplicate groups, the export service returns only the original files for copying.
+- The export service correctly calculates the relative path for each file.
+- The export service skips files that already exist in the destination and logs a warning.
+- The MainWindowViewModel ExportOriginalsCommand is present, can execute, and calls the export service as expected.
+
+### Integration/UI Tests
+- Clicking "Export All Originals" opens the folder selection dialog.
+- After selecting a folder, all original files are copied to the destination, preserving folder structure.
+- Progress is displayed during the operation.
+- Errors (e.g., file in use, access denied) are reported to the user without crashing the app.
+- The operation can be cancelled by the user.
+
+### Security Tests
+- Attempting to select a system directory as the destination is blocked or prompts a warning.
+- Directory traversal attempts in file paths are detected and prevented.

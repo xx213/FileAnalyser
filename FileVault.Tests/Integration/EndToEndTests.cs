@@ -272,8 +272,8 @@ public class EndToEndTests : IAsyncLifetime
     public async Task ViewModel_ApplyFilters_MinSize_UpdatesFilteredResults()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(MakeEntry(1, "tiny.txt",  size: 50));
-        vm.FileResults.Add(MakeEntry(2, "big.txt",   size: 50_000));
+        vm.AddFileResult(MakeEntry(1, "tiny.txt",  size: 50));
+        vm.AddFileResult(MakeEntry(2, "big.txt",   size: 50_000));
         vm.MinSizeFilter = 1_000;
 
         await vm.ApplyFiltersAsync();
@@ -286,8 +286,8 @@ public class EndToEndTests : IAsyncLifetime
     public async Task ViewModel_ApplyFilters_DateRange_UpdatesFilteredResults()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(MakeEntry(1, "old.txt",    size: 100, modified: new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
-        vm.FileResults.Add(MakeEntry(2, "recent.txt", size: 100, modified: new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
+        vm.AddFileResult(MakeEntry(1, "old.txt",    size: 100, modified: new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        vm.AddFileResult(MakeEntry(2, "recent.txt", size: 100, modified: new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
         vm.FromDate = new DateTime(2022, 1, 1);
 
         await vm.ApplyFiltersAsync();
@@ -300,8 +300,8 @@ public class EndToEndTests : IAsyncLifetime
     public async Task ViewModel_ApplyFilters_CloudFilesOnly_UpdatesFilteredResults()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(MakeEntry(1, "local.txt", size: 100, isCloud: false));
-        vm.FileResults.Add(MakeEntry(2, "cloud.txt", size: 100, isCloud: true));
+        vm.AddFileResult(MakeEntry(1, "local.txt", size: 100, isCloud: false));
+        vm.AddFileResult(MakeEntry(2, "cloud.txt", size: 100, isCloud: true));
         vm.CloudFilesOnly = true;
 
         await vm.ApplyFiltersAsync();
@@ -314,7 +314,7 @@ public class EndToEndTests : IAsyncLifetime
     public async Task ViewModel_ClearFilters_ResetsFilteredResultsAndAdvancedFields()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(MakeEntry(1, "a.txt", size: 100));
+        vm.AddFileResult(MakeEntry(1, "a.txt", size: 100));
         vm.MinSizeFilter   = 999_999;
         vm.FromDate        = new DateTime(2030, 1, 1);
         vm.CloudFilesOnly  = true;
@@ -333,8 +333,8 @@ public class EndToEndTests : IAsyncLifetime
     public async Task ViewModel_FilterSummary_UpdatedAfterApply()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(MakeEntry(1, "a.txt", size: 100));
-        vm.FileResults.Add(MakeEntry(2, "b.txt", size: 100));
+        vm.AddFileResult(MakeEntry(1, "a.txt", size: 100));
+        vm.AddFileResult(MakeEntry(2, "b.txt", size: 100));
         vm.NameFilter = "a";
 
         await vm.ApplyFiltersAsync();
@@ -354,8 +354,8 @@ public class EndToEndTests : IAsyncLifetime
         var original = MakeEntry(1, "orig.jpg", size: 1_000_000);
         var dup      = MakeEntry(2, "dup.jpg",  size: 1_000_000);
 
-        vm.FileResults.Add(original);
-        vm.FileResults.Add(dup);
+        vm.AddFileResult(original);
+        vm.AddFileResult(dup);
 
         var group = new DuplicateGroup
         {
@@ -381,9 +381,9 @@ public class EndToEndTests : IAsyncLifetime
         var f2 = MakeEntry(2, "b.jpg", size: 500_000);
         var f3 = MakeEntry(3, "c.jpg", size: 500_000);
 
-        vm.FileResults.Add(f1);
-        vm.FileResults.Add(f2);
-        vm.FileResults.Add(f3);
+        vm.AddFileResult(f1);
+        vm.AddFileResult(f2);
+        vm.AddFileResult(f3);
 
         var group = new DuplicateGroup
         {
@@ -408,8 +408,8 @@ public class EndToEndTests : IAsyncLifetime
         var orig = MakeEntry(1, "orig.mp4", size: 10_000_000);
         var dup  = MakeEntry(2, "dup.mp4",  size: 10_000_000);
 
-        vm.FileResults.Add(orig);
-        vm.FileResults.Add(dup);
+        vm.AddFileResult(orig);
+        vm.AddFileResult(dup);
 
         var group = new DuplicateGroup
         {
@@ -431,7 +431,7 @@ public class EndToEndTests : IAsyncLifetime
     {
         var vm = CreateViewModel();
         var entry = MakeEntry(1, "keeper.docx", size: 2_000);
-        vm.FileResults.Add(entry);
+        vm.AddFileResult(entry);
 
         vm.KeepFile(entry.FullPath);
 
@@ -444,7 +444,7 @@ public class EndToEndTests : IAsyncLifetime
     {
         var vm = CreateViewModel();
         var entry = MakeEntry(1, "protected.pdf", size: 3_000);
-        vm.FileResults.Add(entry);
+        vm.AddFileResult(entry);
 
         vm.ProtectFile(entry.FullPath);
 
@@ -494,3 +494,4 @@ public class EndToEndTests : IAsyncLifetime
         Assert.Equal("large.bin", filtered[0].FileName);
     }
 }
+

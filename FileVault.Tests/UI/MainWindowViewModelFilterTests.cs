@@ -154,7 +154,7 @@ public class MainWindowViewModelFilterTests
 
         // Add files to ViewModel
         foreach (var file in files)
-            _viewModel.FileResults.Add(file);
+            _viewModel.FileResults.Add(new FileEntryViewModel(file));
 
         _viewModel.NameFilter = "report*";
 
@@ -185,7 +185,7 @@ public class MainWindowViewModelFilterTests
             .ReturnsAsync(filtered);
 
         foreach (var file in files)
-            _viewModel.FileResults.Add(file);
+            _viewModel.FileResults.Add(new FileEntryViewModel(file));
 
         _viewModel.MinSizeFilter = 5000;
 
@@ -213,7 +213,7 @@ public class MainWindowViewModelFilterTests
             .ReturnsAsync(filtered);
 
         foreach (var file in files)
-            _viewModel.FileResults.Add(file);
+            _viewModel.AddFileResult(file);
 
         _viewModel.NameFilter = "report*";
         _viewModel.MinSizeFilter = 1000;
@@ -259,7 +259,7 @@ public class MainWindowViewModelFilterTests
             .ReturnsAsync(filtered);
 
         foreach (var file in files)
-            _viewModel.FileResults.Add(file);
+            _viewModel.AddFileResult(file);
 
         _viewModel.NameFilter = "file1*";
 
@@ -282,7 +282,7 @@ public class MainWindowViewModelFilterTests
             .Setup(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(files);
 
-        _viewModel.FileResults.Add(files[0]);
+        _viewModel.AddFileResult(files[0]);
         _viewModel.NameFilter = "*.txt";
 
         // Act - Should not throw
@@ -349,7 +349,7 @@ public class MainWindowViewModelFilterTests
             .ReturnsAsync(filtered2);
 
         foreach (var file in files)
-            _viewModel.FileResults.Add(file);
+            _viewModel.AddFileResult(file);
 
         // Act
         _viewModel.NameFilter = "report*";
@@ -542,3 +542,5 @@ public class MainWindowViewModelFilterTests
 
     #endregion
 }
+
+

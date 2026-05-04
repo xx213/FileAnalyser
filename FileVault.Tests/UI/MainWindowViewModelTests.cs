@@ -818,7 +818,7 @@ public class MainWindowViewModelCancelClearTests
     public void ClearResultsCommand_WhenResultsExistAndNotScanning_CanExecute()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.FileResults.Add(new FileEntryViewModel(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" }));
         ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
 
         Assert.True(vm.ClearResultsCommand.CanExecute(null));
@@ -828,7 +828,7 @@ public class MainWindowViewModelCancelClearTests
     public void ClearResultsCommand_WhenScanning_CannotExecute()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.FileResults.Add(new FileEntryViewModel(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" }));
         vm.IsScanning = true;
 
         Assert.False(vm.ClearResultsCommand.CanExecute(null));
@@ -838,8 +838,8 @@ public class MainWindowViewModelCancelClearTests
     public void ClearResultsCommand_Execute_ClearsFileResults()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "b.txt", FullPath = @"C:\b.txt" });
+        vm.FileResults.Add(new FileEntryViewModel(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" }));
+        vm.FileResults.Add(new FileEntryViewModel(new FileVault.Data.Models.FileEntry { FileName = "b.txt", FullPath = @"C:\b.txt" }));
         ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
 
         vm.ClearResultsCommand.Execute(null);
@@ -851,7 +851,7 @@ public class MainWindowViewModelCancelClearTests
     public void ClearResultsCommand_Execute_ResetsStatistics()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.FileResults.Add(new FileEntryViewModel(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" }));
         ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
 
         vm.ClearResultsCommand.Execute(null);
@@ -866,7 +866,7 @@ public class MainWindowViewModelCancelClearTests
     public void ClearResultsCommand_Execute_DisablesItselfAfterClear()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
         ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
 
         vm.ClearResultsCommand.Execute(null);
@@ -892,7 +892,7 @@ public class MainWindowViewModelCancelClearTests
     public async Task ClearResultsCommand_Execute_ClearsDuplicateGroupsAndStats()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileVault.Data.Models.FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
         ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
 
         vm.ClearResultsCommand.Execute(null);
@@ -1124,7 +1124,7 @@ public class MainWindowViewModelDuplicateDisplayTests
     public void DetectDuplicatesCommand_CanExecute_WhenFilesExistAndNotScanning()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.jpg", FullPath = @"C:\a.jpg" });
+        vm.AddFileResult(new FileVault.Data.Models.FileEntry { FileName = "a.jpg", FullPath = @"C:\a.jpg" });
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
@@ -1134,7 +1134,7 @@ public class MainWindowViewModelDuplicateDisplayTests
     public void DetectDuplicatesCommand_CannotExecute_WhenScanning()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "a.jpg", FullPath = @"C:\a.jpg" });
+        vm.AddFileResult(new FileVault.Data.Models.FileEntry { FileName = "a.jpg", FullPath = @"C:\a.jpg" });
         vm.IsScanning = true;
 
         Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
@@ -1170,8 +1170,8 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Returns(new DuplicateStatistics { TotalDuplicateGroups = 1, TotalWastedSpaceBytes = 2048 });
 
         var vm = CreateViewModel();
-        vm.FileResults.Add(original);
-        vm.FileResults.Add(copy);
+        vm.AddFileResult(original);
+        vm.AddFileResult(copy);
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         // Act
@@ -1204,8 +1204,8 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Returns(new DuplicateStatistics());
 
         var vm = CreateViewModel();
-        vm.FileResults.Add(original);
-        vm.FileResults.Add(copy);
+        vm.AddFileResult(original);
+        vm.AddFileResult(copy);
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         vm.DetectDuplicatesCommand.Execute(null);
@@ -1237,8 +1237,8 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Returns(new DuplicateStatistics());
 
         var vm = CreateViewModel();
-        vm.FileResults.Add(original);
-        vm.FileResults.Add(copy);
+        vm.AddFileResult(original);
+        vm.AddFileResult(copy);
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         vm.DetectDuplicatesCommand.Execute(null);
@@ -1270,8 +1270,8 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Returns(new DuplicateStatistics { TotalWastedSpaceBytes = 5000 });
 
         var vm = CreateViewModel();
-        vm.FileResults.Add(original);
-        vm.FileResults.Add(copy);
+        vm.AddFileResult(original);
+        vm.AddFileResult(copy);
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         vm.DetectDuplicatesCommand.Execute(null);
@@ -1301,7 +1301,7 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Returns(new DuplicateStatistics { TotalDuplicateGroups = 3 });
 
         var vm = CreateViewModel();
-        foreach (var f in files) vm.FileResults.Add(f);
+        foreach (var f in files) vm.AddFileResult(f);
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         vm.DetectDuplicatesCommand.Execute(null);
@@ -1322,7 +1322,7 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Returns(new DuplicateStatistics());
 
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileVault.Data.Models.FileEntry { FileName = "unique.jpg", FullPath = @"C:\unique.jpg" });
+        vm.AddFileResult(new FileVault.Data.Models.FileEntry { FileName = "unique.jpg", FullPath = @"C:\unique.jpg" });
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         vm.DetectDuplicatesCommand.Execute(null);
@@ -1354,8 +1354,8 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Returns(new DuplicateStatistics { TotalDuplicateGroups = 1, TotalWastedSpaceBytes = 1024 });
 
         var vm = CreateViewModel();
-        vm.FileResults.Add(original);
-        vm.FileResults.Add(copy);
+        vm.AddFileResult(original);
+        vm.AddFileResult(copy);
         ((RelayCommand)vm.DetectDuplicatesCommand).RaiseCanExecuteChanged();
 
         vm.DetectDuplicatesCommand.Execute(null);
@@ -1421,7 +1421,7 @@ public class DetectDuplicatesCommandEnableTests
     {
         var vm = CreateViewModel();
 
-        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
 
         Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
     }
@@ -1431,10 +1431,10 @@ public class DetectDuplicatesCommandEnableTests
     {
         var vm = CreateViewModel();
         var entry = new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" };
-        vm.FileResults.Add(entry);
+        vm.AddFileResult(entry);
         Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
 
-        vm.FileResults.Remove(entry);
+        vm.FileResults.Remove(vm.FileResults.First(f => f.FullPath == entry.FullPath));
 
         Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
     }
@@ -1446,7 +1446,7 @@ public class DetectDuplicatesCommandEnableTests
         var fired = false;
         vm.DetectDuplicatesCommand.CanExecuteChanged += (_, _) => fired = true;
 
-        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
 
         Assert.True(fired);
     }
@@ -1456,12 +1456,12 @@ public class DetectDuplicatesCommandEnableTests
     {
         var vm = CreateViewModel();
         var entry = new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" };
-        vm.FileResults.Add(entry);
+        vm.AddFileResult(entry);
 
         var fired = false;
         vm.DetectDuplicatesCommand.CanExecuteChanged += (_, _) => fired = true;
 
-        vm.FileResults.Remove(entry);
+        vm.FileResults.Remove(vm.FileResults.First(f => f.FullPath == entry.FullPath));
 
         Assert.True(fired);
     }
@@ -1472,7 +1472,7 @@ public class DetectDuplicatesCommandEnableTests
     public void DetectDuplicatesCommand_WhenScanningStarts_BecomesDisabled()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
         Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
 
         vm.IsScanning = true;
@@ -1484,7 +1484,7 @@ public class DetectDuplicatesCommandEnableTests
     public void DetectDuplicatesCommand_WhenScanningEnds_BecomesEnabledAgain()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
         vm.IsScanning = true;
         Assert.False(vm.DetectDuplicatesCommand.CanExecute(null));
 
@@ -1497,7 +1497,7 @@ public class DetectDuplicatesCommandEnableTests
     public void DetectDuplicatesCommand_CanExecuteChangedFired_WhenIsScanningChanges()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
 
         var fired = false;
         vm.DetectDuplicatesCommand.CanExecuteChanged += (_, _) => fired = true;
@@ -1523,7 +1523,7 @@ public class DetectDuplicatesCommandEnableTests
     {
         var vm = CreateViewModel();
         for (var i = 1; i <= 5; i++)
-            vm.FileResults.Add(new FileEntry { FileName = $"f{i}.jpg", FullPath = $@"C:\f{i}.jpg" });
+            vm.AddFileResult(new FileEntry { FileName = $"f{i}.jpg", FullPath = $@"C:\f{i}.jpg" });
 
         Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
     }
@@ -1532,7 +1532,7 @@ public class DetectDuplicatesCommandEnableTests
     public void DetectDuplicatesCommand_AfterClearResults_IsDisabled()
     {
         var vm = CreateViewModel();
-        vm.FileResults.Add(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
+        vm.AddFileResult(new FileEntry { FileName = "a.txt", FullPath = @"C:\a.txt" });
         Assert.True(vm.DetectDuplicatesCommand.CanExecute(null));
 
         ((RelayCommand)vm.ClearResultsCommand).RaiseCanExecuteChanged();
@@ -1840,7 +1840,7 @@ public class DuplicateGroupActionCommandTests
     {
         var vm = CreateViewModel();
         var entry = new FileEntry { FullPath = @"C:\files\dup.txt", FileName = "dup.txt" };
-        vm.FileResults.Add(entry);
+        vm.AddFileResult(entry);
 
         // File doesn't exist on disk so File.Delete is a no-op (file not found is swallowed by Directory check)
         vm.DeleteFile(@"C:\files\dup.txt");
@@ -1864,8 +1864,8 @@ public class DuplicateGroupActionCommandTests
             Files = new List<FileEntry> { original, dup }
         };
 
-        vm.FileResults.Add(original);
-        vm.FileResults.Add(dup);
+        vm.AddFileResult(original);
+        vm.AddFileResult(dup);
         vm.DuplicateGroups.Add(group);
 
         // Delete the duplicate — group now has only 1 file so it should be removed
@@ -1882,3 +1882,5 @@ public class DuplicateGroupActionCommandTests
         Assert.Null(ex);
     }
 }
+
+

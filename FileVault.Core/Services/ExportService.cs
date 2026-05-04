@@ -71,6 +71,54 @@ public class ExportService : IExportService
         await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task ExportOriginalsToFolderAsync(
+        IEnumerable<DuplicateGroup> duplicateGroups,
+        string sourceRoot,
+        string destinationRoot,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourceRoot) || string.IsNullOrWhiteSpace(destinationRoot))
+            throw new ArgumentException("Source and destination roots must be provided.");
+
+        var originals = duplicateGroups
+            .Select(g => g.OriginalFile)
+            .Where(f => f != null && !string.IsNullOrWhiteSpace(f.FullPath))
+            .ToList();
+
+        int total = originals.Count;
+        int processed = 0;
+
+        foreach (var file in originals)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (file == null) continue;
+            try
+            {
+                var relPath = Path.GetRelativePath(sourceRoot, file.FullPath);
+                var destPath = Path.Combine(destinationRoot, relPath);
+                var destDir = Path.GetDirectoryName(destPath);
+                if (!Directory.Exists(destDir))
+                    Directory.CreateDirectory(destDir!);
+                if (!File.Exists(destPath))
+                {
+                    using var sourceStream = File.Open(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    using var destStream = File.Open(destPath, FileMode.CreateNew, FileAccess.Write);
+                    await sourceStream.CopyToAsync(destStream, cancellationToken);
+                }
+                // else: skip or log warning (file exists)
+            }
+            catch (Exception)
+            {
+                // Optionally log or collect errors for reporting
+            }
+            processed++;
+            progress?.Report((processed * 100) / total);
+        }
+        progress?.Report(100);
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private static string CsvEscape(string value)

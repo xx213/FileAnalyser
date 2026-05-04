@@ -53,6 +53,8 @@ public class MainWindowViewModelExportCommandTests
         LastModified  = DateTime.UtcNow
     };
 
+    private static FileEntryViewModel MakeFileVm(string name = "test.txt") => new FileEntryViewModel(MakeFile(name));
+
     private static DuplicateGroup MakeGroup()
     {
         var f1 = MakeFile("a.txt");
@@ -109,7 +111,7 @@ public class MainWindowViewModelExportCommandTests
     public void ExportCsvCommand_CanExecute_WhenFilesExist()
     {
         var vm = CreateVm();
-        vm.FileResults.Add(MakeFile());
+        vm.FileResults.Add(MakeFileVm());
         Assert.True(vm.ExportCsvCommand.CanExecute(null));
     }
 
@@ -121,7 +123,7 @@ public class MainWindowViewModelExportCommandTests
                   .Returns(Task.CompletedTask);
 
         var vm = CreateVm(exportMock, @"C:\Temp\out.csv");
-        vm.FileResults.Add(MakeFile());
+        vm.FileResults.Add(MakeFileVm());
 
         await vm.ExportCsvAsync();
 
@@ -134,7 +136,7 @@ public class MainWindowViewModelExportCommandTests
     {
         var exportMock = new Mock<IExportService>();
         var vm = CreateVm(exportMock, saveDialogResult: null);
-        vm.FileResults.Add(MakeFile());
+        vm.FileResults.Add(MakeFileVm());
 
         await vm.ExportCsvAsync();
 
@@ -146,7 +148,7 @@ public class MainWindowViewModelExportCommandTests
     public async Task ExportCsvAsync_SetsStatusMessage_OnSuccess()
     {
         var vm = CreateVm(saveDialogResult: @"C:\Temp\out.csv");
-        vm.FileResults.Add(MakeFile());
+        vm.FileResults.Add(MakeFileVm());
 
         await vm.ExportCsvAsync();
 
@@ -175,7 +177,7 @@ public class MainWindowViewModelExportCommandTests
             exportMock.Object,
             @"C:\Temp\out.csv");
 
-        vm.FileResults.Add(MakeFile());
+        vm.FileResults.Add(MakeFileVm());
 
         await vm.ExportCsvAsync();
 
@@ -207,7 +209,7 @@ public class MainWindowViewModelExportCommandTests
                   .Returns(Task.CompletedTask);
 
         var vm = CreateVm(exportMock, @"C:\Temp\out.json");
-        vm.FileResults.Add(MakeFile());
+        vm.AddFileResult(MakeFile());
 
         await vm.ExportJsonAsync();
 
@@ -220,7 +222,7 @@ public class MainWindowViewModelExportCommandTests
     {
         var exportMock = new Mock<IExportService>();
         var vm = CreateVm(exportMock, saveDialogResult: null);
-        vm.FileResults.Add(MakeFile());
+        vm.AddFileResult(MakeFile());
 
         await vm.ExportJsonAsync();
 
@@ -291,4 +293,72 @@ public class MainWindowViewModelExportCommandTests
 
         Assert.Contains("dups.json", vm.StatusMessage);
     }
+
+    // ── ExportOriginalsCommand ─────────────────────────────────────────────
+
+    [Fact]
+    public void ExportOriginalsCommand_IsNotNull()
+    {
+        var vm = CreateVm();
+        Assert.NotNull(vm.ExportOriginalsCommand);
+    }
+
+    [Fact]
+    public void ExportOriginalsCommand_CannotExecute_WhenNoDuplicates()
+    {
+        var vm = CreateVm();
+        Assert.False(vm.ExportOriginalsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void ExportOriginalsCommand_CanExecute_WhenDuplicatesExist()
+    {
+        var vm = CreateVm();
+        vm.DuplicateGroups.Add(MakeGroup());
+        Assert.True(vm.ExportOriginalsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ExportOriginalsAsync_CallsExportService()
+    {
+        var exportMock = new Mock<IExportService>();
+        exportMock.Setup(e => e.ExportOriginalsToFolderAsync(
+            It.IsAny<IEnumerable<DuplicateGroup>>(),
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<IProgress<int>>(),
+            It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var vm = CreateVm(exportMock);
+        vm.DuplicateGroups.Add(MakeGroup());
+        // Simulate folder selection
+        vm.FolderPath = @"C:\Source";
+        // Call ExportOriginalsAsync
+        await vm.ExportOriginalsAsync();
+        exportMock.Verify(e => e.ExportOriginalsToFolderAsync(
+            It.IsAny<IEnumerable<DuplicateGroup>>(),
+            @"C:\Source",
+            It.IsAny<string>(),
+            It.IsAny<IProgress<int>>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportOriginalsAsync_WhenDialogCancelled_DoesNotCallService()
+    {
+        var exportMock = new Mock<IExportService>();
+        var vm = CreateVm(exportMock, saveDialogResult: null);
+        vm.DuplicateGroups.Add(MakeGroup());
+
+        await vm.ExportOriginalsAsync();
+
+        exportMock.Verify(e => e.ExportOriginalsToFolderAsync(
+            It.IsAny<IEnumerable<DuplicateGroup>>(),
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<IProgress<int>>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
 }
+

@@ -292,7 +292,38 @@
                                   Height="350"
                                   ScrollViewer.VerticalScrollBarVisibility="Visible"
                                   ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Setter Property="Background" Value="{Binding StatusColor}" />
+                                    <Setter Property="Foreground" Value="{Binding StatusForeground}" />
+                                </Style>
+                            </DataGrid.RowStyle>
                             <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Loc" Width="50" CanUserSort="False" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding LocationIcon}"
+                                                       ToolTip="{Binding LocationToolTip}"
+                                                       FontSize="16"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="St" Width="50" CanUserSort="False" CanUserResize="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StatusIcon}"
+                                                       ToolTip="{Binding StatusToolTip}"
+                                                       FontSize="16"
+                                                       FontWeight="Bold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
                                 <DataGridTextColumn Header="File Name" Binding="{Binding FileName}" Width="*" />
                                 <DataGridTextColumn Header="Type" Binding="{Binding FileType}" Width="80" />
                                 <DataGridTextColumn Header="Size (Bytes)" Binding="{Binding SizeBytes, StringFormat=N0}" Width="130" />
@@ -335,7 +366,8 @@
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="Export:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <Button Command="{Binding ExportCsvCommand}" Content="📄 CSV" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13" />
-                            <Button Command="{Binding ExportDuplicatesJsonCommand}" Content="🔁 Duplicates JSON" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" FontSize="13" />
+                            <Button Command="{Binding ExportDuplicatesJsonCommand}" Content="🔁 Duplicates JSON" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13" />
+                            <Button Command="{Binding ExportOriginalsCommand}" Content="🌟 Originals" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" FontSize="13" />
                         </StackPanel>
                     </StackPanel>
                 </Border>

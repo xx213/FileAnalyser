@@ -39,4 +39,19 @@ public interface IExportService
         IEnumerable<DuplicateGroup> groups,
         string filePath,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Copies the original files from duplicate groups to a destination folder, preserving folder structure.
+    /// </summary>
+    /// <param name="duplicateGroups">Duplicate groups to process.</param>
+    /// <param name="sourceRoot">The root folder of the original scan (for relative path calculation).</param>
+    /// <param name="destinationRoot">The destination folder to copy originals to.</param>
+    /// <param name="progress">Optional progress reporter (0-100).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task ExportOriginalsToFolderAsync(
+        IEnumerable<DuplicateGroup> duplicateGroups,
+        string sourceRoot,
+        string destinationRoot,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default);
 }

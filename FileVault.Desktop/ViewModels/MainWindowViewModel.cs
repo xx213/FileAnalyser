@@ -52,7 +52,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private ObservableCollection<FileEntry> _filteredResults = new();
     private string _filterSummary = "No filters applied";
     private string _databaseInfo = "Database: SQLite (FileVault.db)";
-    private ObservableCollection<FileEntry> _fileResults = new();
+private ObservableCollection<FileEntryViewModel> _fileResults = new();
     private ObservableCollection<DuplicateGroup> _duplicateGroups = new();
     private ObservableCollection<FileEntry> _originalFiles = new();
     private readonly Stack<DeleteAction> _undoStack = new();
@@ -164,9 +164,19 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets the collection of discovered files.
     /// </summary>
-    public ObservableCollection<FileEntry> FileResults
+    public ObservableCollection<FileEntryViewModel> FileResults
     {
         get => _fileResults;
+    }
+
+    /// <summary>
+    /// Adds a file entry to the file results by wrapping it in a view model.
+    /// Kept to ease compatibility with existing tests and call sites.
+    /// </summary>
+    public void AddFileResult(FileEntry file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        _fileResults.Add(new FileEntryViewModel(file));
     }
 
     /// <summary>
@@ -623,6 +633,11 @@ public class MainWindowViewModel : INotifyPropertyChanged
     public ICommand ExportDuplicatesJsonCommand { get; }
 
     /// <summary>
+    /// Gets the command to export all original files to a selected folder.
+    /// </summary>
+    public ICommand ExportOriginalsCommand { get; }
+
+    /// <summary>
     /// Gets the command to undo the last delete operation.
     /// Restores the deleted file entry and any removed duplicate groups in memory.
     /// </summary>
@@ -736,6 +751,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
         ExportDuplicatesJsonCommand = new RelayCommand(
             async () => await ExportDuplicatesJsonAsync(),
             () => DuplicateGroups.Count > 0 && !IsScanning);
+
+        ExportOriginalsCommand = new RelayCommand(async () => await ExportOriginalsAsync(), () => DuplicateGroups.Count > 0 && !IsScanning);
     }
 
     /// <summary>
@@ -875,17 +892,17 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
                 if (p.LatestFile != null)
                 {
-                    var file = p.LatestFile;
+                    var vm = new FileEntryViewModel(p.LatestFile);
                     if (System.Windows.Application.Current?.Dispatcher != null)
                     {
                         System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
                         {
-                            FileResults.Add(file);
+                            FileResults.Add(vm);
                         });
                     }
                     else
                     {
-                        FileResults.Add(file);
+                        FileResults.Add(vm);
                     }
                 }
             });
@@ -908,7 +925,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
                     foreach (var file in files)
                     {
                         if (!existing.Contains(file.FullPath))
-                            FileResults.Add(file);
+                            FileResults.Add(new FileEntryViewModel(file));
                     }
                     TotalFilesFound = FileResults.Count;
                     ScanProgress = 100;
@@ -917,6 +934,11 @@ public class MainWindowViewModel : INotifyPropertyChanged
             }
             else
             {
+                foreach (var file in files)
+                {
+                    if (!FileResults.Any(f => f.FullPath == file.FullPath))
+                        FileResults.Add(new FileEntryViewModel(file));
+                }
                 TotalFilesFound = files.Count;
                 ScanProgress = 100;
                 StatusMessage = $"Scan complete: {files.Count} files found";
@@ -1065,6 +1087,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
             TotalDuplicateGroups = 0;
             TotalWastedSpaceBytes = 0;
 
+            foreach (var file in FileResults)
+                file.ResetDuplicateState();
+
             var progress = new Progress<int>(p =>
             {
                 ScanProgress = p;
@@ -1072,13 +1097,32 @@ public class MainWindowViewModel : INotifyPropertyChanged
             });
 
             var duplicates = await _duplicateDetectionService.DetectDuplicatesAsync(
-                FileResults.ToList(),
+                FileResults.Select(f => f.Model).ToList(),
                 DuplicateDetectionOptions,
                 progress);
 
             foreach (var group in duplicates)
             {
                 DuplicateGroups.Add(group);
+
+                foreach (var file in group.Files)
+                {
+                    var fileVm = FileResults.FirstOrDefault(f => string.Equals(f.FullPath, file.FullPath, StringComparison.OrdinalIgnoreCase));
+                    if (fileVm == null)
+                        continue;
+
+                    fileVm.HasDuplicates = true;
+
+                    if (group.OriginalFile != null && string.Equals(group.OriginalFile.FullPath, file.FullPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        fileVm.IsOriginal = true;
+                    }
+                    else
+                    {
+                        fileVm.IsDuplicate = true;
+                        fileVm.IsMarkedDuplicate = true;
+                    }
+                }
 
                 // Track the original file separately
                 if (group.HasIdentifiedOriginal && group.OriginalFile != null)
@@ -1110,7 +1154,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public async Task AnalyzeStatisticsAsync(IEnumerable<FileEntry>? files = null, CancellationToken cancellationToken = default)
     {
-        var filesToAnalyze = files?.ToList() ?? FileResults.ToList();
+        var filesToAnalyze = files?.ToList() ?? FileResults.Select(f => f.Model).ToList();
 
         if (filesToAnalyze.Count == 0)
         {
@@ -1187,7 +1231,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             StatusMessage = "Applying filters...";
             ScanProgress = 0;
 
-            var filesToFilter = files?.ToList() ?? FileResults.ToList();
+            var filesToFilter = files?.ToList() ?? FileResults.Select(f => f.Model).ToList();
 
             var progress = new Progress<int>(p =>
             {
@@ -1534,7 +1578,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         try
         {
             StatusMessage = "Exporting to CSV…";
-            await _exportService.ExportToCsvAsync(FileResults, path);
+            await _exportService.ExportToCsvAsync(FileResults.Select(f => f.Model), path);
             StatusMessage = $"Exported {FileResults.Count} files to {System.IO.Path.GetFileName(path)}";
         }
         catch (Exception ex)
@@ -1556,7 +1600,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         try
         {
             StatusMessage = "Exporting to JSON…";
-            await _exportService.ExportToJsonAsync(FileResults, path);
+            await _exportService.ExportToJsonAsync(FileResults.Select(f => f.Model), path);
             StatusMessage = $"Exported {FileResults.Count} files to {System.IO.Path.GetFileName(path)}";
         }
         catch (Exception ex)
@@ -1588,6 +1632,48 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Exports all original files from duplicate groups to a selected folder, preserving folder structure.
+    /// </summary>
+    internal async Task ExportOriginalsAsync()
+    {
+        if (DuplicateGroups.Count == 0)
+        {
+            StatusMessage = "No duplicate groups to export originals from.";
+            return;
+        }
+
+        var destination = BrowseForFolder();
+        if (string.IsNullOrWhiteSpace(destination) || !Directory.Exists(destination))
+        {
+            StatusMessage = "Invalid destination folder.";
+            return;
+        }
+
+        StatusMessage = "Exporting original files...";
+        ScanProgress = 0;
+        var progress = new Progress<int>(p =>
+        {
+            ScanProgress = p;
+            StatusMessage = $"Exporting original files... {p}%";
+        });
+        try
+        {
+            await _exportService.ExportOriginalsToFolderAsync(
+                DuplicateGroups.ToList(),
+                FolderPath,
+                destination,
+                progress);
+            StatusMessage = $"Export complete: originals copied to {destination}";
+            ScanProgress = 100;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error exporting originals: {ex.Message}";
+            ScanProgress = 0;
+        }
+    }
+
+    /// <summary>
     /// Shows a SaveFileDialog and returns the chosen path, or null if cancelled.
     /// Virtual to allow override in tests.
     /// </summary>
@@ -1613,7 +1699,7 @@ internal sealed record AffectedGroupSnapshot(DuplicateGroup Group, List<FileEntr
 /// Captures all state needed to undo or redo a single file delete operation.
 /// </summary>
 internal sealed record DeleteAction(
-    FileEntry DeletedEntry,
+    FileEntryViewModel DeletedEntry,
     int OriginalIndex,
     List<AffectedGroupSnapshot> AffectedGroups,
     List<DuplicateGroup> RemovedGroups);
