@@ -21,7 +21,7 @@ public class FileAnalysisService : IFileAnalysisService
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var fileList = files.ToList();
+        List<FileEntry> fileList = files.ToList();
 
         if (fileList.Count == 0)
         {
@@ -41,34 +41,39 @@ public class FileAnalysisService : IFileAnalysisService
         }
 
         // Initialize statistics
-        var statistics = new FileStatistics
+        FileStatistics statistics = new()
         {
             TotalFileCount = fileList.Count
         };
 
-        var totalBytes = 0L;
-        var fileSizes = new List<long>();
-        var fileTypeCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var cloudFileCount = 0;
-        var cloudFileBytes = 0L;
-        var notOnDiskCount = 0;
+        long totalBytes = 0L;
+        List<long> fileSizes = [];
+        Dictionary<string, int> fileTypeCounts = new(StringComparer.OrdinalIgnoreCase);
+        int cloudFileCount = 0;
+        long cloudFileBytes = 0L;
+        int notOnDiskCount = 0;
 
         // First pass: collect basic statistics
         for (int i = 0; i < fileList.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var file = fileList[i];
+            FileEntry file = fileList[i];
             totalBytes += file.SizeBytes;
             fileSizes.Add(file.SizeBytes);
 
             // Track file types
-            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (string.IsNullOrEmpty(extension))
+            {
                 extension = "(no extension)";
+            }
 
-            if (!fileTypeCounts.TryGetValue(extension, out var count))
+            if (!fileTypeCounts.TryGetValue(extension, out int count))
+            {
                 fileTypeCounts[extension] = 0;
+            }
+
             fileTypeCounts[extension]++;
 
             // Track cloud files
@@ -79,10 +84,12 @@ public class FileAnalysisService : IFileAnalysisService
             }
 
             if (!file.IsOnDisk)
+            {
                 notOnDiskCount++;
+            }
 
             // Report progress
-            progress?.Report(((i + 1) * 50) / fileList.Count);
+            progress?.Report((i + 1) * 50 / fileList.Count);
 
             // Simulate async work
             await Task.Yield();
@@ -96,8 +103,8 @@ public class FileAnalysisService : IFileAnalysisService
         statistics.FileTypeFrequency = fileTypeCounts;
 
         // Calculate aggregate statistics
-        statistics.AverageFileSize = statistics.TotalFileCount > 0 
-            ? totalBytes / statistics.TotalFileCount 
+        statistics.AverageFileSize = statistics.TotalFileCount > 0
+            ? totalBytes / statistics.TotalFileCount
             : 0;
 
         fileSizes.Sort();
@@ -117,10 +124,10 @@ public class FileAnalysisService : IFileAnalysisService
         statistics.FileSizeStandardDeviation = CalculateStandardDeviation(fileSizes);
 
         // Calculate large files percentage (top 10%)
-        var largeFilesCount = (int)Math.Ceiling(statistics.TotalFileCount * 0.10);
-        var largeFilesBytes = fileSizes.OrderByDescending(s => s).Take(largeFilesCount).Sum();
+        int largeFilesCount = (int)Math.Ceiling(statistics.TotalFileCount * 0.10);
+        long largeFilesBytes = fileSizes.OrderByDescending(s => s).Take(largeFilesCount).Sum();
         statistics.LargeFilesPercentage = statistics.TotalBytes > 0
-            ? (largeFilesBytes / (double)statistics.TotalBytes) * 100
+            ? largeFilesBytes / (double)statistics.TotalBytes * 100
             : 0;
 
         // Format strings
@@ -140,24 +147,24 @@ public class FileAnalysisService : IFileAnalysisService
         IEnumerable<FileEntry> files,
         CancellationToken cancellationToken = default)
     {
-        var fileList = files.ToList();
-        var results = new Dictionary<string, FileTypeStatistics>(StringComparer.OrdinalIgnoreCase);
-        var totalBytes = fileList.Sum(f => f.SizeBytes);
-        var totalFiles = fileList.Count;
+        List<FileEntry> fileList = files.ToList();
+        Dictionary<string, FileTypeStatistics> results = new(StringComparer.OrdinalIgnoreCase);
+        long totalBytes = fileList.Sum(f => f.SizeBytes);
+        int totalFiles = fileList.Count;
 
-        var groupedByType = fileList
+        List<IGrouping<string, FileEntry>> groupedByType = fileList
             .GroupBy(f => Path.GetExtension(f.FileName).ToLowerInvariant())
             .ToList();
 
         int processed = 0;
-        foreach (var group in groupedByType)
+        foreach (IGrouping<string, FileEntry> group in groupedByType)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var extension = string.IsNullOrEmpty(group.Key) ? "(no extension)" : group.Key;
-            var groupFiles = group.ToList();
-            var groupTotalBytes = groupFiles.Sum(f => f.SizeBytes);
-            var groupAverageSize = groupFiles.Count > 0 ? groupTotalBytes / groupFiles.Count : 0;
+            string extension = string.IsNullOrEmpty(group.Key) ? "(no extension)" : group.Key;
+            List<FileEntry> groupFiles = group.ToList();
+            long groupTotalBytes = groupFiles.Sum(f => f.SizeBytes);
+            long groupAverageSize = groupFiles.Count > 0 ? groupTotalBytes / groupFiles.Count : 0;
 
             results[extension] = new FileTypeStatistics
             {
@@ -166,7 +173,7 @@ public class FileAnalysisService : IFileAnalysisService
                 TotalBytes = groupTotalBytes,
                 AverageFileSize = groupAverageSize,
                 LargestFileSize = groupFiles.Max(f => f.SizeBytes),
-                PercentageOfTotal = totalFiles > 0 ? (groupFiles.Count / (double)totalFiles) * 100 : 0,
+                PercentageOfTotal = totalFiles > 0 ? groupFiles.Count / (double)totalFiles * 100 : 0,
                 FormattedTotalBytes = FormatFileSize(groupTotalBytes)
             };
 
@@ -183,15 +190,11 @@ public class FileAnalysisService : IFileAnalysisService
     /// </summary>
     public string FormatFileSize(long bytes)
     {
-        if (bytes >= Tb)
-            return $"{bytes / (double)Tb:F2} TB";
-        if (bytes >= Gb)
-            return $"{bytes / (double)Gb:F2} GB";
-        if (bytes >= Mb)
-            return $"{bytes / (double)Mb:F2} MB";
-        if (bytes >= Kb)
-            return $"{bytes / (double)Kb:F2} KB";
-        return $"{bytes} B";
+        return bytes >= Tb
+            ? $"{bytes / (double)Tb:F2} TB"
+            : bytes >= Gb
+            ? $"{bytes / (double)Gb:F2} GB"
+            : bytes >= Mb ? $"{bytes / (double)Mb:F2} MB" : bytes >= Kb ? $"{bytes / (double)Kb:F2} KB" : $"{bytes} B";
     }
 
     /// <summary>
@@ -210,11 +213,11 @@ public class FileAnalysisService : IFileAnalysisService
     /// </summary>
     public Dictionary<string, SizeRangeStatistics> GetSizeRanges(IEnumerable<FileEntry> files)
     {
-        var fileList = files.ToList();
-        var totalBytes = fileList.Sum(f => f.SizeBytes);
-        var totalFiles = fileList.Count;
+        List<FileEntry> fileList = files.ToList();
+        long totalBytes = fileList.Sum(f => f.SizeBytes);
+        int totalFiles = fileList.Count;
 
-        var ranges = new Dictionary<string, SizeRangeStatistics>
+        Dictionary<string, SizeRangeStatistics> ranges = new()
         {
             { "< 1 MB", new SizeRangeStatistics { RangeLabel = "< 1 MB" } },
             { "1 MB - 10 MB", new SizeRangeStatistics { RangeLabel = "1 MB - 10 MB" } },
@@ -223,10 +226,10 @@ public class FileAnalysisService : IFileAnalysisService
             { "> 1 GB", new SizeRangeStatistics { RangeLabel = "> 1 GB" } }
         };
 
-        foreach (var file in fileList)
+        foreach (FileEntry file in fileList)
         {
-            var rangeKey = GetSizeRangeKey(file.SizeBytes);
-            if (ranges.TryGetValue(rangeKey, out var range))
+            string rangeKey = GetSizeRangeKey(file.SizeBytes);
+            if (ranges.TryGetValue(rangeKey, out SizeRangeStatistics? range))
             {
                 range.FileCount++;
                 range.TotalBytes += file.SizeBytes;
@@ -234,10 +237,10 @@ public class FileAnalysisService : IFileAnalysisService
         }
 
         // Calculate percentages
-        foreach (var range in ranges.Values)
+        foreach (SizeRangeStatistics range in ranges.Values)
         {
-            range.PercentageOfFiles = totalFiles > 0 ? (range.FileCount / (double)totalFiles) * 100 : 0;
-            range.PercentageOfBytes = totalBytes > 0 ? (range.TotalBytes / (double)totalBytes) * 100 : 0;
+            range.PercentageOfFiles = totalFiles > 0 ? range.FileCount / (double)totalFiles * 100 : 0;
+            range.PercentageOfBytes = totalBytes > 0 ? range.TotalBytes / (double)totalBytes * 100 : 0;
         }
 
         return ranges;
@@ -249,11 +252,13 @@ public class FileAnalysisService : IFileAnalysisService
     private static double CalculateStandardDeviation(List<long> values)
     {
         if (values.Count == 0)
+        {
             return 0;
+        }
 
-        var mean = values.Average();
-        var sumOfSquares = values.Sum(v => Math.Pow(v - mean, 2));
-        var variance = sumOfSquares / values.Count;
+        double mean = values.Average();
+        double sumOfSquares = values.Sum(v => Math.Pow(v - mean, 2));
+        double variance = sumOfSquares / values.Count;
 
         return Math.Sqrt(variance);
     }
@@ -263,14 +268,8 @@ public class FileAnalysisService : IFileAnalysisService
     /// </summary>
     private static string GetSizeRangeKey(long bytes)
     {
-        if (bytes < Mb)
-            return "< 1 MB";
-        if (bytes < 10 * Mb)
-            return "1 MB - 10 MB";
-        if (bytes < 100 * Mb)
-            return "10 MB - 100 MB";
-        if (bytes < Gb)
-            return "100 MB - 1 GB";
-        return "> 1 GB";
+        return bytes < Mb
+            ? "< 1 MB"
+            : bytes < 10 * Mb ? "1 MB - 10 MB" : bytes < 100 * Mb ? "10 MB - 100 MB" : bytes < Gb ? "100 MB - 1 GB" : "> 1 GB";
     }
 }

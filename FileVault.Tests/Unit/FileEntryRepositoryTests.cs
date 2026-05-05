@@ -27,12 +27,12 @@ public class FileEntryRepositoryTests : IAsyncLifetime
         _repository = new FileEntryRepository(_context);
 
         // Ensure database is created
-        await _context.Database.EnsureCreatedAsync();
+        _ = await _context.Database.EnsureCreatedAsync();
     }
 
     public async Task DisposeAsync()
     {
-        await _context.Database.EnsureDeletedAsync();
+        _ = await _context.Database.EnsureDeletedAsync();
         await _context.DisposeAsync();
     }
 
@@ -40,11 +40,11 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T01_AddAsync_WithValidEntry_SavesSuccessfully()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entry = new FileEntry
+        FileEntry entry = new()
         {
             FileName = "test.txt",
             FullPath = "/test/test.txt",
@@ -59,7 +59,7 @@ public class FileEntryRepositoryTests : IAsyncLifetime
         await _repository.AddAsync(entry);
 
         // Assert
-        var saved = await _repository.GetByIdAsync(entry.Id);
+        FileEntry? saved = await _repository.GetByIdAsync(entry.Id);
         Assert.NotNull(saved);
         Assert.Equal("test.txt", saved.FileName);
         Assert.Equal("/test/test.txt", saved.FullPath);
@@ -69,11 +69,11 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T02_GetByIdAsync_WithValidId_ReturnsEntry()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entry = new FileEntry
+        FileEntry entry = new()
         {
             FileName = "document.pdf",
             FullPath = "/test/document.pdf",
@@ -86,7 +86,7 @@ public class FileEntryRepositoryTests : IAsyncLifetime
         await _repository.AddAsync(entry);
 
         // Act
-        var retrieved = await _repository.GetByIdAsync(entry.Id);
+        FileEntry? retrieved = await _repository.GetByIdAsync(entry.Id);
 
         // Assert
         Assert.NotNull(retrieved);
@@ -98,20 +98,20 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T03_GetAllAsync_WithMultipleEntries_ReturnsAll()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entries = new List<FileEntry>
-        {
+        List<FileEntry> entries =
+        [
             new FileEntry { FileName = "file1.txt", FullPath = "/test/file1.txt", DirectoryPath = "/test", FileType = ".txt", SizeBytes = 100, LastModified = DateTime.UtcNow, ScanJobId = scanJob.Id },
             new FileEntry { FileName = "file2.txt", FullPath = "/test/file2.txt", DirectoryPath = "/test", FileType = ".txt", SizeBytes = 200, LastModified = DateTime.UtcNow, ScanJobId = scanJob.Id },
             new FileEntry { FileName = "file3.txt", FullPath = "/test/file3.txt", DirectoryPath = "/test", FileType = ".txt", SizeBytes = 300, LastModified = DateTime.UtcNow, ScanJobId = scanJob.Id }
-        };
+        ];
 
         // Act
         await _repository.AddRangeAsync(entries);
-        var all = await _repository.GetAllAsync();
+        List<FileEntry> all = await _repository.GetAllAsync();
 
         // Assert
         Assert.NotEmpty(all);
@@ -122,22 +122,22 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T04_GetByScanJobAsync_WithValidScanJobId_ReturnsEntriesForJob()
     {
         // Arrange
-        var scanJob1 = new ScanJob { StartPath = "/path1", Status = "Running" };
-        var scanJob2 = new ScanJob { StartPath = "/path2", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob1);
-        await _context.ScanJobs.AddAsync(scanJob2);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob1 = new() { StartPath = "/path1", Status = "Running" };
+        ScanJob scanJob2 = new() { StartPath = "/path2", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob1);
+        _ = await _context.ScanJobs.AddAsync(scanJob2);
+        _ = await _context.SaveChangesAsync();
 
-        var entries1 = new List<FileEntry>
-        {
+        List<FileEntry> entries1 =
+        [
             new FileEntry { FileName = "file1.txt", FullPath = "/path1/file1.txt", DirectoryPath = "/path1", FileType = ".txt", SizeBytes = 100, LastModified = DateTime.UtcNow, ScanJobId = scanJob1.Id },
             new FileEntry { FileName = "file2.txt", FullPath = "/path1/file2.txt", DirectoryPath = "/path1", FileType = ".txt", SizeBytes = 200, LastModified = DateTime.UtcNow, ScanJobId = scanJob1.Id }
-        };
+        ];
 
         await _repository.AddRangeAsync(entries1);
 
         // Act
-        var results = await _repository.GetByScanJobAsync(scanJob1.Id);
+        List<FileEntry> results = await _repository.GetByScanJobAsync(scanJob1.Id);
 
         // Assert
         Assert.Equal(2, results.Count);
@@ -148,11 +148,11 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T05_ExistsAsync_WithExistingPath_ReturnsTrue()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entry = new FileEntry
+        FileEntry entry = new()
         {
             FileName = "exists.txt",
             FullPath = "/test/exists.txt",
@@ -165,7 +165,7 @@ public class FileEntryRepositoryTests : IAsyncLifetime
         await _repository.AddAsync(entry);
 
         // Act
-        var exists = await _repository.ExistsAsync("/test/exists.txt");
+        bool exists = await _repository.ExistsAsync("/test/exists.txt");
 
         // Assert
         Assert.True(exists);
@@ -175,7 +175,7 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T06_ExistsAsync_WithNonExistentPath_ReturnsFalse()
     {
         // Act
-        var exists = await _repository.ExistsAsync("/nonexistent/path.txt");
+        bool exists = await _repository.ExistsAsync("/nonexistent/path.txt");
 
         // Assert
         Assert.False(exists);
@@ -185,11 +185,11 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T07_UpdateAsync_WithValidEntry_UpdatesSuccessfully()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entry = new FileEntry
+        FileEntry entry = new()
         {
             FileName = "original.txt",
             FullPath = "/test/original.txt",
@@ -204,7 +204,7 @@ public class FileEntryRepositoryTests : IAsyncLifetime
         // Act
         entry.SizeBytes = 200;
         await _repository.UpdateAsync(entry);
-        var updated = await _repository.GetByIdAsync(entry.Id);
+        FileEntry? updated = await _repository.GetByIdAsync(entry.Id);
 
         // Assert
         Assert.NotNull(updated);
@@ -215,11 +215,11 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T08_DeleteAsync_WithValidId_RemovesEntry()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entry = new FileEntry
+        FileEntry entry = new()
         {
             FileName = "delete.txt",
             FullPath = "/test/delete.txt",
@@ -230,11 +230,11 @@ public class FileEntryRepositoryTests : IAsyncLifetime
             ScanJobId = scanJob.Id
         };
         await _repository.AddAsync(entry);
-        var id = entry.Id;
+        int id = entry.Id;
 
         // Act
         await _repository.DeleteAsync(id);
-        var deleted = await _repository.GetByIdAsync(id);
+        FileEntry? deleted = await _repository.GetByIdAsync(id);
 
         // Assert
         Assert.Null(deleted);
@@ -244,20 +244,20 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T09_GetCountByScanJobAsync_WithValidScanJobId_ReturnsCorrectCount()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entries = new List<FileEntry>
-        {
+        List<FileEntry> entries =
+        [
             new FileEntry { FileName = "file1.txt", FullPath = "/test/file1.txt", DirectoryPath = "/test", FileType = ".txt", SizeBytes = 100, LastModified = DateTime.UtcNow, ScanJobId = scanJob.Id },
             new FileEntry { FileName = "file2.txt", FullPath = "/test/file2.txt", DirectoryPath = "/test", FileType = ".txt", SizeBytes = 200, LastModified = DateTime.UtcNow, ScanJobId = scanJob.Id },
             new FileEntry { FileName = "file3.txt", FullPath = "/test/file3.txt", DirectoryPath = "/test", FileType = ".txt", SizeBytes = 300, LastModified = DateTime.UtcNow, ScanJobId = scanJob.Id }
-        };
+        ];
         await _repository.AddRangeAsync(entries);
 
         // Act
-        var count = await _repository.GetCountByScanJobAsync(scanJob.Id);
+        int count = await _repository.GetCountByScanJobAsync(scanJob.Id);
 
         // Assert
         Assert.Equal(3, count);
@@ -267,11 +267,11 @@ public class FileEntryRepositoryTests : IAsyncLifetime
     public async Task T10_GetByFullPathAsync_WithValidPath_ReturnsEntry()
     {
         // Arrange
-        var scanJob = new ScanJob { StartPath = "/test", Status = "Running" };
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
 
-        var entry = new FileEntry
+        FileEntry entry = new()
         {
             FileName = "specific.txt",
             FullPath = "/test/specific.txt",
@@ -284,7 +284,7 @@ public class FileEntryRepositoryTests : IAsyncLifetime
         await _repository.AddAsync(entry);
 
         // Act
-        var result = await _repository.GetByFullPathAsync("/test/specific.txt");
+        FileEntry? result = await _repository.GetByFullPathAsync("/test/specific.txt");
 
         // Assert
         Assert.NotNull(result);

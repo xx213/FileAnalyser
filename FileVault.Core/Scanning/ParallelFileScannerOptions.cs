@@ -67,7 +67,9 @@ public class ParallelFileScannerOptions : FileScannerOptions
     {
         // Validate base options first
         if (!ValidateBase(out errorMessage))
+        {
             return false;
+        }
 
         // Validate parallelism settings
         if (MaxDegreeOfParallelism < 1)

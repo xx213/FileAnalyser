@@ -1,5 +1,6 @@
 using FileVault.Data.Models;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace FileVault.Core.Scanning;
 
@@ -28,7 +29,7 @@ internal class ParallelScanState
             scanProgress.CurrentPath = currentPath;
             _filesProcessedSinceLastReport++;
 
-            var timeSinceLastReport = DateTime.UtcNow - _lastProgressReport;
+            TimeSpan timeSinceLastReport = DateTime.UtcNow - _lastProgressReport;
             if (_filesProcessedSinceLastReport >= options.ProgressReportBatchSize ||
                 timeSinceLastReport.TotalMilliseconds >= options.ProgressReportMinimumIntervalMs)
             {
@@ -77,22 +78,26 @@ public class FileScanner : IFileScanner
     {
         // Validate input
         if (string.IsNullOrWhiteSpace(rootPath))
+        {
             throw new ArgumentNullException(nameof(rootPath));
+        }
 
         if (!Directory.Exists(rootPath))
+        {
             throw new DirectoryNotFoundException($"Directory not found: {rootPath}");
+        }
 
         options ??= new FileScannerOptions();
         _isCancelled = false;
 
-        var results = new List<FileEntry>();
-        var scanProgress = new ScanProgress
+        List<FileEntry> results = [];
+        ScanProgress scanProgress = new()
         {
             CurrentPath = rootPath,
             Elapsed = TimeSpan.Zero
         };
 
-        var startTime = DateTime.UtcNow;
+        DateTime startTime = DateTime.UtcNow;
         int depth = 0;
 
         try
@@ -142,7 +147,9 @@ public class FileScanner : IFileScanner
         CancellationToken cancellationToken = default)
     {
         if (!Directory.Exists(rootPath))
+        {
             return 0;
+        }
 
         try
         {
@@ -167,21 +174,25 @@ public class FileScanner : IFileScanner
         await Task.Yield(); // Allow cancellation check
 
         if (maxDepth > 0 && currentDepth >= maxDepth)
+        {
             return 0;
+        }
 
         int count = 0;
 
         try
         {
-            var directories = Directory.GetDirectories(path);
+            string[] directories = Directory.GetDirectories(path);
             count += directories.Length;
 
-            foreach (var dir in directories)
+            foreach (string dir in directories)
             {
                 if (cancellationToken.IsCancellationRequested)
+                {
                     break;
+                }
 
-                var subCount = await CountDirectoriesAsync(dir, maxDepth, currentDepth + 1, cancellationToken);
+                int subCount = await CountDirectoriesAsync(dir, maxDepth, currentDepth + 1, cancellationToken);
                 count += subCount;
             }
         }
@@ -208,32 +219,40 @@ public class FileScanner : IFileScanner
     {
         // Check cancellation
         if (cancellationToken.IsCancellationRequested || _isCancelled)
+        {
             throw new OperationCanceledException();
+        }
 
         // Check depth limit
         if (options.MaxDepth > 0 && depth >= options.MaxDepth)
+        {
             return;
+        }
 
         try
         {
             // Get files in current directory
-            var files = Directory.GetFiles(directoryPath);
+            string[] files = Directory.GetFiles(directoryPath);
 
-            foreach (var filePath in files)
+            foreach (string filePath in files)
             {
                 if (cancellationToken.IsCancellationRequested || _isCancelled)
+                {
                     throw new OperationCanceledException();
+                }
 
                 try
                 {
-                    var fileInfo = new FileInfo(filePath);
+                    FileInfo fileInfo = new(filePath);
 
                     // Apply filters
                     if (!ShouldIncludeFile(fileInfo, options))
+                    {
                         continue;
+                    }
 
                     // Create file entry
-                    var entry = new FileEntry
+                    FileEntry entry = new()
                     {
                         FileName = fileInfo.Name,
                         FullPath = fileInfo.FullName,
@@ -270,15 +289,17 @@ public class FileScanner : IFileScanner
             // Recursively scan subdirectories
             if (options.IsRecursive)
             {
-                var directories = Directory.GetDirectories(directoryPath);
+                string[] directories = Directory.GetDirectories(directoryPath);
 
-                foreach (var subDir in directories)
+                foreach (string subDir in directories)
                 {
                     if (cancellationToken.IsCancellationRequested || _isCancelled)
+                    {
                         throw new OperationCanceledException();
+                    }
 
                     // Check if should exclude this folder
-                    var dirName = Path.GetFileName(subDir);
+                    string dirName = Path.GetFileName(subDir);
                     if (options.ExcludeFolders.Contains(dirName))
                     {
                         _logger?.LogDebug($"Skipping excluded folder: {subDir}");
@@ -311,33 +332,45 @@ public class FileScanner : IFileScanner
     {
         // Check hidden file filter
         if (options.SkipHiddenFiles && (fileInfo.Attributes & FileAttributes.Hidden) != 0)
+        {
             return false;
+        }
 
         // Check read-only filter
         if (options.SkipReadOnlyFiles && (fileInfo.Attributes & FileAttributes.ReadOnly) != 0)
+        {
             return false;
+        }
 
         // Check size filters
         if (options.MinFileSizeBytes > 0 && fileInfo.Length < options.MinFileSizeBytes)
+        {
             return false;
+        }
 
         if (options.MaxFileSizeBytes > 0 && fileInfo.Length > options.MaxFileSizeBytes)
+        {
             return false;
+        }
 
         // Check exclusion list first (takes precedence)
         if (options.ExcludeExtensions.Count > 0)
         {
-            var extension = fileInfo.Extension.ToLowerInvariant();
+            string extension = fileInfo.Extension.ToLowerInvariant();
             if (options.ExcludeExtensions.Contains(extension))
+            {
                 return false;
+            }
         }
 
         // Check inclusion list
         if (options.IncludeExtensions.Count > 0)
         {
-            var extension = fileInfo.Extension.ToLowerInvariant();
+            string extension = fileInfo.Extension.ToLowerInvariant();
             if (!options.IncludeExtensions.Contains(extension))
+            {
                 return false;
+            }
         }
 
         return true;
@@ -355,32 +388,38 @@ public class FileScanner : IFileScanner
     {
         // Validate input
         if (string.IsNullOrWhiteSpace(rootPath))
+        {
             throw new ArgumentNullException(nameof(rootPath));
+        }
 
         if (!Directory.Exists(rootPath))
+        {
             throw new DirectoryNotFoundException($"Directory not found: {rootPath}");
+        }
 
         options ??= new ParallelFileScannerOptions();
 
-        if (!options.ValidateParallel(out var errorMessage))
+        if (!options.ValidateParallel(out string? errorMessage))
+        {
             throw new ArgumentException($"Invalid parallel scanner options: {errorMessage}");
+        }
 
         _isCancelled = false;
 
         // Use concurrent collection for thread-safe result gathering
-        var results = new System.Collections.Concurrent.ConcurrentBag<FileEntry>();
+        ConcurrentBag<FileEntry> results = [];
 
-        var scanProgress = new ScanProgress
+        ScanProgress scanProgress = new()
         {
             CurrentPath = rootPath,
             Elapsed = TimeSpan.Zero
         };
 
-        var startTime = DateTime.UtcNow;
-        var parallelState = new ParallelScanState();
+        DateTime startTime = DateTime.UtcNow;
+        ParallelScanState parallelState = new();
 
-        using var cache = options.EnableDirectoryEnumerationCache 
-            ? new DirectoryEnumerationCache() 
+        using DirectoryEnumerationCache? cache = options.EnableDirectoryEnumerationCache
+            ? new DirectoryEnumerationCache()
             : null;
 
         try
@@ -389,13 +428,13 @@ public class FileScanner : IFileScanner
 
             // Recursively scan directories with parallelization
             await ScanDirectoryAsyncParallel(
-                rootPath, 
-                results, 
-                options, 
-                progress, 
-                scanProgress, 
-                startTime, 
-                0, 
+                rootPath,
+                results,
+                options,
+                progress,
+                scanProgress,
+                startTime,
+                0,
                 cache,
                 parallelState,
                 cancellationToken);
@@ -404,7 +443,7 @@ public class FileScanner : IFileScanner
             scanProgress.Elapsed = DateTime.UtcNow - startTime;
             progress?.Report(scanProgress);
 
-            var resultList = results.ToList();
+            List<FileEntry> resultList = results.ToList();
             _logger?.LogInformation($"Parallel scan completed: {resultList.Count} files found in {scanProgress.Elapsed.TotalSeconds:F2}s");
 
             return resultList;
@@ -442,34 +481,42 @@ public class FileScanner : IFileScanner
     {
         // Check cancellation
         if (cancellationToken.IsCancellationRequested || _isCancelled)
+        {
             throw new OperationCanceledException();
+        }
 
         // Check depth limit
         if (options.MaxDepth > 0 && depth >= options.MaxDepth)
+        {
             return;
+        }
 
         try
         {
             // Get files in current directory (using cache if enabled)
-            var files = cache?.GetFiles(directoryPath, options.DirectoryEnumerationCacheTTLSeconds) 
+            string[] files = cache?.GetFiles(directoryPath, options.DirectoryEnumerationCacheTTLSeconds)
                 ?? Directory.GetFiles(directoryPath);
 
             // Process files sequentially within directory (file enumeration is already fast)
-            foreach (var filePath in files)
+            foreach (string filePath in files)
             {
                 if (cancellationToken.IsCancellationRequested || _isCancelled)
+                {
                     throw new OperationCanceledException();
+                }
 
                 try
                 {
-                    var fileInfo = new FileInfo(filePath);
+                    FileInfo fileInfo = new(filePath);
 
                     // Apply filters
                     if (!ShouldIncludeFile(fileInfo, options))
+                    {
                         continue;
+                    }
 
                     // Create file entry
-                    var entry = new FileEntry
+                    FileEntry entry = new()
                     {
                         FileName = fileInfo.Name,
                         FullPath = fileInfo.FullName,
@@ -500,14 +547,14 @@ public class FileScanner : IFileScanner
             // Recursively scan subdirectories with parallelization
             if (options.IsRecursive && options.EnableParallelEnumeration)
             {
-                var directories = cache?.GetDirectories(directoryPath, options.DirectoryEnumerationCacheTTLSeconds)
+                string[] directories = cache?.GetDirectories(directoryPath, options.DirectoryEnumerationCacheTTLSeconds)
                     ?? Directory.GetDirectories(directoryPath);
 
-                var subdirectoriesToScan = directories
+                List<string> subdirectoriesToScan = directories
                     .Where(subDir =>
                     {
                         // Check if should exclude this folder
-                        var dirName = Path.GetFileName(subDir);
+                        string dirName = Path.GetFileName(subDir);
                         if (options.ExcludeFolders.Contains(dirName))
                         {
                             _logger?.LogDebug($"Skipping excluded folder: {subDir}");
@@ -526,7 +573,7 @@ public class FileScanner : IFileScanner
                     .ToList();
 
                 // Parallel foreach with configurable degree of parallelism
-                var parallelOptions = new ParallelOptions
+                ParallelOptions parallelOptions = new()
                 {
                     MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
                     CancellationToken = cancellationToken
@@ -558,15 +605,17 @@ public class FileScanner : IFileScanner
             else if (options.IsRecursive)
             {
                 // Fallback to sequential processing if parallel enumeration is disabled
-                var directories = cache?.GetDirectories(directoryPath, options.DirectoryEnumerationCacheTTLSeconds)
+                string[] directories = cache?.GetDirectories(directoryPath, options.DirectoryEnumerationCacheTTLSeconds)
                     ?? Directory.GetDirectories(directoryPath);
 
-                foreach (var subDir in directories)
+                foreach (string subDir in directories)
                 {
                     if (cancellationToken.IsCancellationRequested || _isCancelled)
+                    {
                         throw new OperationCanceledException();
+                    }
 
-                    var dirName = Path.GetFileName(subDir);
+                    string dirName = Path.GetFileName(subDir);
                     if (options.ExcludeFolders.Contains(dirName))
                     {
                         _logger?.LogDebug($"Skipping excluded folder: {subDir}");
@@ -608,11 +657,13 @@ public class FileScanner : IFileScanner
     {
         // Check for OneDrive attributes
         if ((fileInfo.Attributes & (FileAttributes)0x00001000) != 0) // FILE_ATTRIBUTE_RECALL_ON_OPEN
+        {
             return true;
+        }
 
         // Check for known cloud storage paths
-        var path = fileInfo.FullName.ToLowerInvariant();
-        var cloudProviders = new[] { "onedrive", "dropbox", "gdrive", "icloud", "sharepoint", "nextcloud" };
+        string path = fileInfo.FullName.ToLowerInvariant();
+        string[] cloudProviders = new[] { "onedrive", "dropbox", "gdrive", "icloud", "sharepoint", "nextcloud" };
 
         return cloudProviders.Any(provider => path.Contains($"\\{provider}\\") || path.Contains($"/{provider}/"));
     }
@@ -624,7 +675,7 @@ public class FileScanner : IFileScanner
     {
         try
         {
-            var info = new DirectoryInfo(path);
+            DirectoryInfo info = new(path);
             return info.LinkTarget != null;
         }
         catch

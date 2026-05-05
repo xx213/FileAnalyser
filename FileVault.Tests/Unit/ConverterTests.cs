@@ -1,7 +1,6 @@
+using FileVault.Desktop.Converters;
 using System.Globalization;
 using System.Windows;
-using FileVault.Desktop.Converters;
-using Xunit;
 
 namespace FileVault.Tests.Unit;
 
@@ -17,49 +16,49 @@ public class BoolToVisibilityConverterTests
     [Fact]
     public void Convert_True_ReturnsVisible()
     {
-        var result = _converter.Convert(true, typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert(true, typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Visible, result);
     }
 
     [Fact]
     public void Convert_False_ReturnsCollapsed()
     {
-        var result = _converter.Convert(false, typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert(false, typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Collapsed, result);
     }
 
     [Fact]
     public void Convert_Null_ReturnsCollapsed()
     {
-        var result = _converter.Convert(null, typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert(null, typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Collapsed, result);
     }
 
     [Fact]
     public void Convert_NonBool_ReturnsCollapsed()
     {
-        var result = _converter.Convert("yes", typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert("yes", typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Collapsed, result);
     }
 
     [Fact]
     public void ConvertBack_Visible_ReturnsTrue()
     {
-        var result = _converter.ConvertBack(Visibility.Visible, typeof(bool), null, CultureInfo.InvariantCulture);
+        object result = _converter.ConvertBack(Visibility.Visible, typeof(bool), null, CultureInfo.InvariantCulture);
         Assert.Equal(true, result);
     }
 
     [Fact]
     public void ConvertBack_Collapsed_ReturnsFalse()
     {
-        var result = _converter.ConvertBack(Visibility.Collapsed, typeof(bool), null, CultureInfo.InvariantCulture);
+        object result = _converter.ConvertBack(Visibility.Collapsed, typeof(bool), null, CultureInfo.InvariantCulture);
         Assert.Equal(false, result);
     }
 
     [Fact]
     public void ConvertBack_Hidden_ReturnsFalse()
     {
-        var result = _converter.ConvertBack(Visibility.Hidden, typeof(bool), null, CultureInfo.InvariantCulture);
+        object result = _converter.ConvertBack(Visibility.Hidden, typeof(bool), null, CultureInfo.InvariantCulture);
         Assert.Equal(false, result);
     }
 }
@@ -75,42 +74,42 @@ public class InverseBoolToVisibilityConverterTests
     [Fact]
     public void Convert_True_ReturnsCollapsed()
     {
-        var result = _converter.Convert(true, typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert(true, typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Collapsed, result);
     }
 
     [Fact]
     public void Convert_False_ReturnsVisible()
     {
-        var result = _converter.Convert(false, typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert(false, typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Visible, result);
     }
 
     [Fact]
     public void Convert_Null_ReturnsVisible()
     {
-        var result = _converter.Convert(null, typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert(null, typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Visible, result);
     }
 
     [Fact]
     public void Convert_NonBool_ReturnsVisible()
     {
-        var result = _converter.Convert("yes", typeof(Visibility), null, CultureInfo.InvariantCulture);
+        object result = _converter.Convert("yes", typeof(Visibility), null, CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Visible, result);
     }
 
     [Fact]
     public void ConvertBack_Collapsed_ReturnsTrue()
     {
-        var result = _converter.ConvertBack(Visibility.Collapsed, typeof(bool), null, CultureInfo.InvariantCulture);
+        object result = _converter.ConvertBack(Visibility.Collapsed, typeof(bool), null, CultureInfo.InvariantCulture);
         Assert.Equal(true, result);
     }
 
     [Fact]
     public void ConvertBack_Visible_ReturnsFalse()
     {
-        var result = _converter.ConvertBack(Visibility.Visible, typeof(bool), null, CultureInfo.InvariantCulture);
+        object result = _converter.ConvertBack(Visibility.Visible, typeof(bool), null, CultureInfo.InvariantCulture);
         Assert.Equal(false, result);
     }
 }

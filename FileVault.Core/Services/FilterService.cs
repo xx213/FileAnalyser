@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using FileVault.Data.Models;
+using System.Text.RegularExpressions;
 
 namespace FileVault.Core.Services;
 
@@ -23,21 +23,27 @@ public class FilterService : IFilterService
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        if (!filterCriteria.Validate(out var errorMessage))
+        if (!filterCriteria.Validate(out string? errorMessage))
+        {
             throw new ArgumentException($"Invalid filter criteria: {errorMessage}");
+        }
 
-        var fileList = files.ToList();
+        List<FileEntry> fileList = files.ToList();
 
         if (fileList.Count == 0)
-            return new List<FileEntry>();
+        {
+            return [];
+        }
 
         if (!filterCriteria.HasActiveFilters)
+        {
             return fileList;
+        }
 
-        var result = new List<FileEntry>();
-        var processedCount = 0;
+        List<FileEntry> result = [];
+        int processedCount = 0;
 
-        foreach (var file in fileList)
+        foreach (FileEntry file in fileList)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -47,7 +53,7 @@ public class FilterService : IFilterService
             }
 
             processedCount++;
-            progress?.Report((processedCount * 100) / fileList.Count);
+            progress?.Report(processedCount * 100 / fileList.Count);
 
             await Task.Yield();
         }
@@ -63,10 +69,12 @@ public class FilterService : IFilterService
     public List<FileEntry> SearchByName(IEnumerable<FileEntry> files, string searchPattern)
     {
         if (string.IsNullOrWhiteSpace(searchPattern))
+        {
             return files.ToList();
+        }
 
         // Convert wildcard pattern to regex
-        var regexPattern = WildcardToRegex(searchPattern);
+        string regexPattern = WildcardToRegex(searchPattern);
 
         return files
             .Where(f => Regex.IsMatch(f.FileName, regexPattern, RegexOptions.IgnoreCase))
@@ -81,13 +89,7 @@ public class FilterService : IFilterService
         return files
             .Where(f =>
             {
-                if (minSizeBytes.HasValue && f.SizeBytes < minSizeBytes)
-                    return false;
-
-                if (maxSizeBytes.HasValue && f.SizeBytes > maxSizeBytes)
-                    return false;
-
-                return true;
+                return (!minSizeBytes.HasValue || !(f.SizeBytes < minSizeBytes)) && (!maxSizeBytes.HasValue || !(f.SizeBytes > maxSizeBytes));
             })
             .ToList();
     }
@@ -100,13 +102,7 @@ public class FilterService : IFilterService
         return files
             .Where(f =>
             {
-                if (fromDate.HasValue && f.LastModified < fromDate)
-                    return false;
-
-                if (toDate.HasValue && f.LastModified > toDate)
-                    return false;
-
-                return true;
+                return (!fromDate.HasValue || !(f.LastModified < fromDate)) && (!toDate.HasValue || !(f.LastModified > toDate));
             })
             .ToList();
     }
@@ -116,18 +112,17 @@ public class FilterService : IFilterService
     /// </summary>
     public List<FileEntry> FilterByExtension(IEnumerable<FileEntry> files, IEnumerable<string> extensions, bool includeMode = true)
     {
-        var extensionList = extensions
+        List<string> extensionList = extensions
             .Select(e => e.StartsWith(".") ? e.ToLowerInvariant() : $".{e.ToLowerInvariant()}")
             .ToList();
 
-        if (extensionList.Count == 0)
-            return files.ToList();
-
-        return files
+        return extensionList.Count == 0
+            ? files.ToList()
+            : files
             .Where(f =>
             {
-                var fileExt = Path.GetExtension(f.FileName).ToLowerInvariant();
-                var matches = extensionList.Any(e => e.Equals(fileExt, StringComparison.OrdinalIgnoreCase));
+                string fileExt = Path.GetExtension(f.FileName).ToLowerInvariant();
+                bool matches = extensionList.Any(e => e.Equals(fileExt, StringComparison.OrdinalIgnoreCase));
                 return includeMode ? matches : !matches;
             })
             .ToList();
@@ -161,64 +156,76 @@ public class FilterService : IFilterService
         // Check name pattern
         if (!string.IsNullOrWhiteSpace(criteria.NamePattern))
         {
-            var regexPattern = WildcardToRegex(criteria.NamePattern);
+            string regexPattern = WildcardToRegex(criteria.NamePattern);
             if (!Regex.IsMatch(file.FileName, regexPattern, RegexOptions.IgnoreCase))
+            {
                 return false;
+            }
         }
 
         // Check size range
         if (criteria.MinSizeBytes.HasValue && file.SizeBytes < criteria.MinSizeBytes)
+        {
             return false;
+        }
 
         if (criteria.MaxSizeBytes.HasValue && file.SizeBytes > criteria.MaxSizeBytes)
+        {
             return false;
+        }
 
         // Check date range
         if (criteria.FromDate.HasValue && file.LastModified < criteria.FromDate)
+        {
             return false;
+        }
 
         if (criteria.ToDate.HasValue && file.LastModified > criteria.ToDate)
+        {
             return false;
+        }
 
         // Check include extensions
         if (criteria.IncludeExtensions.Count > 0)
         {
-            var fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
-            var matches = criteria.IncludeExtensions.Any(e =>
+            string fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
+            bool matches = criteria.IncludeExtensions.Any(e =>
                 e.Equals(fileExt, StringComparison.OrdinalIgnoreCase) ||
                 e.Equals(fileExt.TrimStart('.'), StringComparison.OrdinalIgnoreCase)
             );
             if (!matches)
+            {
                 return false;
+            }
         }
 
         // Check exclude extensions
         if (criteria.ExcludeExtensions.Count > 0)
         {
-            var fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
-            var matches = criteria.ExcludeExtensions.Any(e =>
+            string fileExt = Path.GetExtension(file.FileName).ToLowerInvariant();
+            bool matches = criteria.ExcludeExtensions.Any(e =>
                 e.Equals(fileExt, StringComparison.OrdinalIgnoreCase) ||
                 e.Equals(fileExt.TrimStart('.'), StringComparison.OrdinalIgnoreCase)
             );
             if (matches)
+            {
                 return false;
+            }
         }
 
         // Check cloud status
         if (criteria.CloudFilesOnly && !file.IsCloudFile)
+        {
             return false;
+        }
 
         if (criteria.LocalFilesOnly && file.IsCloudFile)
+        {
             return false;
+        }
 
         // Check disk status
-        if (criteria.OnDiskOnly && !file.IsOnDisk)
-            return false;
-
-        if (criteria.NotOnDiskOnly && file.IsOnDisk)
-            return false;
-
-        return true;
+        return (!criteria.OnDiskOnly || file.IsOnDisk) && (!criteria.NotOnDiskOnly || !file.IsOnDisk);
     }
 
     /// <summary>
@@ -227,7 +234,7 @@ public class FilterService : IFilterService
     /// </summary>
     private static string WildcardToRegex(string pattern)
     {
-        var regexPattern = Regex.Escape(pattern)
+        string regexPattern = Regex.Escape(pattern)
             .Replace(@"\*", ".*")
             .Replace(@"\?", ".");
 

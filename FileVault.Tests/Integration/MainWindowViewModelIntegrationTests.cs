@@ -1,10 +1,3 @@
-using System;
-using System.Collections.ObjectModel;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using Xunit;
-using FileVault.Data.Models;
 using FileVault.Core.Scanning;
 using FileVault.Core.Services;
 using FileVault.Data.Context;
@@ -12,6 +5,7 @@ using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using System.Reflection;
 
 namespace FileVault.Tests.Integration;
 
@@ -28,7 +22,7 @@ public class MainWindowViewModelIntegrationTests : IDisposable
     {
         _tempFolderPath = Path.Combine(Path.GetTempPath(), $"FileVault_VM_Test_{Guid.NewGuid()}");
         _testDatabasePath = Path.Combine(Path.GetTempPath(), $"FileVault_VM_Test_{Guid.NewGuid()}.db");
-        Directory.CreateDirectory(_tempFolderPath);
+        _ = Directory.CreateDirectory(_tempFolderPath);
     }
 
     public void Dispose()
@@ -36,22 +30,27 @@ public class MainWindowViewModelIntegrationTests : IDisposable
         try
         {
             if (Directory.Exists(_tempFolderPath))
+            {
                 Directory.Delete(_tempFolderPath, true);
+            }
+
             if (File.Exists(_testDatabasePath))
+            {
                 File.Delete(_testDatabasePath);
+            }
         }
         catch { /* Ignore cleanup errors */ }
     }
 
     private void CreateTestFolderStructure()
     {
-        var docsFolder = Path.Combine(_tempFolderPath, "Documents");
-        var imagesFolder = Path.Combine(_tempFolderPath, "Images");
-        var nestedFolder = Path.Combine(_tempFolderPath, "Nested", "Deep");
+        string docsFolder = Path.Combine(_tempFolderPath, "Documents");
+        string imagesFolder = Path.Combine(_tempFolderPath, "Images");
+        string nestedFolder = Path.Combine(_tempFolderPath, "Nested", "Deep");
 
-        Directory.CreateDirectory(docsFolder);
-        Directory.CreateDirectory(imagesFolder);
-        Directory.CreateDirectory(nestedFolder);
+        _ = Directory.CreateDirectory(docsFolder);
+        _ = Directory.CreateDirectory(imagesFolder);
+        _ = Directory.CreateDirectory(nestedFolder);
 
         // Create 20 test files
         for (int i = 1; i <= 20; i++)
@@ -80,29 +79,29 @@ public class MainWindowViewModelIntegrationTests : IDisposable
         System.Diagnostics.Debug.WriteLine($"[VMTEST] Created test folder with 25+ files: {_tempFolderPath}");
 
         // Create DbContext with test database
-        var dbOptions = new DbContextOptionsBuilder<FileVaultContext>()
+        DbContextOptions<FileVaultContext> dbOptions = new DbContextOptionsBuilder<FileVaultContext>()
             .UseSqlite($"Data Source={_testDatabasePath}")
             .Options;
 
         // Initialize database
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            await context.Database.EnsureCreatedAsync();
+            _ = await context.Database.EnsureCreatedAsync();
         }
 
         // Create repositories
-        var fileEntryRepository = new FileEntryRepository(new FileVaultContext(dbOptions));
-        var scanJobRepository = new ScanJobRepository(new FileVaultContext(dbOptions));
+        FileEntryRepository fileEntryRepository = new(new FileVaultContext(dbOptions));
+        ScanJobRepository scanJobRepository = new(new FileVaultContext(dbOptions));
 
         // Create services
-        var fileScanner = new FileScanner();
-        var mockDuplicateService = new Mock<IDuplicateDetectionService>();
-        var mockFileOpenService = new Mock<IFileOpenService>();
-        var mockFileAnalysisService = new Mock<IFileAnalysisService>();
-        var mockFilterService = new Mock<IFilterService>();
+        FileScanner fileScanner = new();
+        Mock<IDuplicateDetectionService> mockDuplicateService = new();
+        Mock<IFileOpenService> mockFileOpenService = new();
+        Mock<IFileAnalysisService> mockFileAnalysisService = new();
+        Mock<IFilterService> mockFilterService = new();
 
         // Create ViewModel with real dependencies
-        var viewModel = new MainWindowViewModel(
+        MainWindowViewModel viewModel = new(
             fileScanner,
             fileEntryRepository,
             scanJobRepository,
@@ -119,12 +118,12 @@ public class MainWindowViewModelIntegrationTests : IDisposable
         System.Diagnostics.Debug.WriteLine($"[VMTEST] Set FolderPath to: {_tempFolderPath}");
 
         // Get the private StartScanAsync method and invoke it
-        var method = viewModel.GetType().GetMethod("StartScanAsync", 
+        MethodInfo? method = viewModel.GetType().GetMethod("StartScanAsync",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
         if (method != null)
         {
-            var task = (Task)method.Invoke(viewModel, null);
+            Task? task = (Task)method.Invoke(viewModel, null);
             await task;
             System.Diagnostics.Debug.WriteLine($"[VMTEST] ✓ Scan completed via reflection");
 
@@ -151,7 +150,7 @@ public class MainWindowViewModelIntegrationTests : IDisposable
         if (viewModel.FileResults.Count > 0)
         {
             System.Diagnostics.Debug.WriteLine($"[VMTEST] ✓ Files in collection:");
-            foreach (var file in viewModel.FileResults.Take(5))
+            foreach (FileEntryViewModel? file in viewModel.FileResults.Take(5))
             {
                 System.Diagnostics.Debug.WriteLine($"[VMTEST]   - {file.FileName}");
             }
@@ -162,9 +161,9 @@ public class MainWindowViewModelIntegrationTests : IDisposable
         }
 
         // Check database
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            var dbFileCount = await context.FileEntries.CountAsync();
+            int dbFileCount = await context.FileEntries.CountAsync();
             System.Diagnostics.Debug.WriteLine($"[VMTEST] Files in database: {dbFileCount}");
         }
 

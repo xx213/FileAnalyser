@@ -57,10 +57,9 @@ public class ScanJobRepository : IScanJobRepository
     /// </summary>
     public async Task<List<ScanJob>> GetByStartPathAsync(string startPath)
     {
-        if (string.IsNullOrWhiteSpace(startPath))
-            return new List<ScanJob>();
-
-        return await _context.ScanJobs
+        return string.IsNullOrWhiteSpace(startPath)
+            ? []
+            : await _context.ScanJobs
             .Where(s => s.StartPath == startPath)
             .Include(s => s.FileEntries)
             .OrderByDescending(s => s.StartedAt)
@@ -97,10 +96,12 @@ public class ScanJobRepository : IScanJobRepository
     public async Task AddAsync(ScanJob scanJob)
     {
         if (scanJob == null)
+        {
             throw new ArgumentNullException(nameof(scanJob));
+        }
 
-        await _context.ScanJobs.AddAsync(scanJob);
-        await _context.SaveChangesAsync();
+        _ = await _context.ScanJobs.AddAsync(scanJob);
+        _ = await _context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -109,10 +110,12 @@ public class ScanJobRepository : IScanJobRepository
     public async Task UpdateAsync(ScanJob scanJob)
     {
         if (scanJob == null)
+        {
             throw new ArgumentNullException(nameof(scanJob));
+        }
 
-        _context.ScanJobs.Update(scanJob);
-        await _context.SaveChangesAsync();
+        _ = _context.ScanJobs.Update(scanJob);
+        _ = await _context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -120,11 +123,11 @@ public class ScanJobRepository : IScanJobRepository
     /// </summary>
     public async Task DeleteAsync(int id)
     {
-        var scanJob = await _context.ScanJobs.FindAsync(id);
+        ScanJob? scanJob = await _context.ScanJobs.FindAsync(id);
         if (scanJob != null)
         {
-            _context.ScanJobs.Remove(scanJob);
-            await _context.SaveChangesAsync();
+            _ = _context.ScanJobs.Remove(scanJob);
+            _ = await _context.SaveChangesAsync();
         }
     }
 

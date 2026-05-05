@@ -91,7 +91,7 @@ public class FileStatistics
     public double FileSizeStandardDeviation { get; set; }
 
     /// <summary>File types by frequency (extension -> count).</summary>
-    public Dictionary<string, int> FileTypeFrequency { get; set; } = new();
+    public Dictionary<string, int> FileTypeFrequency { get; set; } = [];
 
     /// <summary>Most common file extension.</summary>
     public string? MostCommonFileType { get; set; }

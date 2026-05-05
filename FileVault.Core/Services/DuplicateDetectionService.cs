@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using FileVault.Data.Models;
+using System.Security.Cryptography;
 
 namespace FileVault.Core.Services;
 
@@ -20,60 +20,84 @@ public class DuplicateDetectionService : IDuplicateDetectionService
     {
         options ??= new DuplicateDetectionOptions();
 
-        if (!options.Validate(out var errorMessage))
+        if (!options.Validate(out string? errorMessage))
+        {
             throw new ArgumentException($"Invalid duplicate detection options: {errorMessage}");
+        }
 
-        var fileList = files.ToList();
+        List<FileEntry> fileList = files.ToList();
 
         // Filter files based on options
         fileList = FilterFiles(fileList, options);
 
         if (fileList.Count == 0)
-            return new List<DuplicateGroup>();
+        {
+            return [];
+        }
 
-        var duplicateGroups = new List<DuplicateGroup>();
-        var hashMap = new Dictionary<string, DuplicateGroup>();
-        var processedCount = 0;
-
-        // Group files by size first (optimization - can't be duplicates if different size)
-        var filesBySize = fileList
+        // Stage 1: metadata-only prefilter by file size.
+        List<DuplicateGroup> prefilterGroups = fileList
             .GroupBy(f => f.SizeBytes)
-            .Where(g => g.Count() > 1) // Only groups with potential duplicates
+            .Where(g => g.Count() > 1)
+            .Select(g => new DuplicateGroup
+            {
+                FileSizeBytes = g.Key,
+                Files = g.ToList(),
+                IsQuickPrefilterCandidate = options.EnableQuickPrefilter,
+                IsFullyConfirmed = !options.EnableQuickPrefilter
+            })
             .ToList();
 
-        var totalToProcess = filesBySize.Sum(g => g.Count());
-
-        foreach (var sizeGroup in filesBySize)
+        if (options.EnableQuickPrefilter && options.IgnoreCloudFiles)
         {
-            foreach (var file in sizeGroup)
+            IdentifyOriginalFiles(prefilterGroups);
+            return prefilterGroups;
+        }
+
+        List<DuplicateGroup> duplicateGroups = [];
+        Dictionary<string, DuplicateGroup> hashMap = [];
+        int processedCount = 0;
+        int totalToProcess = prefilterGroups.Sum(g => g.Files.Count);
+
+        foreach (DuplicateGroup sizeGroup in prefilterGroups)
+        {
+            foreach (FileEntry file in sizeGroup.Files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
                 try
                 {
-                    // Only hash if file is accessible
-                    if (!File.Exists(file.FullPath))
+                    if (options.IgnoreCloudFiles && file.IsCloudFile)
                     {
                         processedCount++;
-                        progress?.Report((processedCount * 100) / totalToProcess);
+                        progress?.Report(totalToProcess == 0 ? 100 : processedCount * 100 / totalToProcess);
                         continue;
                     }
 
-                    var hash = options.DetectionMethod switch
+                    if (!File.Exists(file.FullPath))
+                    {
+                        processedCount++;
+                        progress?.Report(totalToProcess == 0 ? 100 : processedCount * 100 / totalToProcess);
+                        continue;
+                    }
+
+                    string hash = options.DetectionMethod switch
                     {
                         DuplicateDetectionMethod.QuickHash => await CalculateQuickHashAsync(file.FullPath, cancellationToken),
                         DuplicateDetectionMethod.Similarity => await CalculateFileHashAsync(file.FullPath, cancellationToken),
                         _ => await CalculateFileHashAsync(file.FullPath, cancellationToken)
                     };
 
-                    var key = $"{sizeGroup.Key}:{hash}";
+                    string key = $"{sizeGroup.FileSizeBytes}:{hash}";
 
-                    if (!hashMap.TryGetValue(key, out var group))
+                    if (!hashMap.TryGetValue(key, out DuplicateGroup? group))
                     {
                         group = new DuplicateGroup
                         {
                             FileHash = hash,
-                            FileSizeBytes = sizeGroup.Key
+                            FileSizeBytes = sizeGroup.FileSizeBytes,
+                            IsQuickPrefilterCandidate = options.EnableQuickPrefilter,
+                            IsFullyConfirmed = true
                         };
                         hashMap[key] = group;
                         duplicateGroups.Add(group);
@@ -87,12 +111,11 @@ public class DuplicateDetectionService : IDuplicateDetectionService
                 }
 
                 processedCount++;
-                progress?.Report((processedCount * 100) / totalToProcess);
+                progress?.Report(totalToProcess == 0 ? 100 : processedCount * 100 / totalToProcess);
             }
         }
 
-        // Return only actual duplicates (groups with 2+ files)
-        var result = duplicateGroups.Where(g => g.Files.Count > 1).ToList();
+        List<DuplicateGroup> result = duplicateGroups.Where(g => g.Files.Count > 1).ToList();
 
         // Identify original file in each group
         IdentifyOriginalFiles(result);
@@ -108,12 +131,14 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(filePath))
+        {
             throw new FileNotFoundException($"File not found: {filePath}");
+        }
 
-        using var md5 = MD5.Create();
-        await using var stream = File.OpenRead(filePath);
+        using MD5 md5 = MD5.Create();
+        await using FileStream stream = File.OpenRead(filePath);
 
-        var hash = await md5.ComputeHashAsync(stream, cancellationToken);
+        byte[] hash = await md5.ComputeHashAsync(stream, cancellationToken);
         return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
     }
 
@@ -123,6 +148,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
     public DuplicateStatistics GetDuplicateStatistics(List<DuplicateGroup> duplicateGroups)
     {
         if (duplicateGroups.Count == 0)
+        {
             return new DuplicateStatistics
             {
                 TotalDuplicateGroups = 0,
@@ -131,14 +157,15 @@ public class DuplicateDetectionService : IDuplicateDetectionService
                 LargestGroupSize = 0,
                 DuplicatePercentage = 0
             };
+        }
 
-        var totalDuplicateFiles = duplicateGroups.Sum(g => g.DuplicateCount);
-        var totalWastedSpace = duplicateGroups.Sum(g => g.WastedSpaceBytes);
-        var largestGroup = duplicateGroups.Max(g => g.Files.Count);
+        int totalDuplicateFiles = duplicateGroups.Sum(g => g.DuplicateCount);
+        long totalWastedSpace = duplicateGroups.Sum(g => g.WastedSpaceBytes);
+        int largestGroup = duplicateGroups.Max(g => g.Files.Count);
 
         // Calculate total files count (approximate - would need access to total from scan)
-        var totalFiles = duplicateGroups.Sum(g => g.Files.Count);
-        var duplicatePercentage = totalFiles > 0 ? (totalDuplicateFiles / (double)totalFiles) * 100 : 0;
+        int totalFiles = duplicateGroups.Sum(g => g.Files.Count);
+        double duplicatePercentage = totalFiles > 0 ? totalDuplicateFiles / (double)totalFiles * 100 : 0;
 
         return new DuplicateStatistics
         {
@@ -160,28 +187,39 @@ public class DuplicateDetectionService : IDuplicateDetectionService
             {
                 // Filter by size range
                 if (f.SizeBytes < options.MinFileSizeBytes)
+                {
                     return false;
+                }
 
                 if (options.MaxFileSizeToHash > 0 && f.SizeBytes > options.MaxFileSizeToHash)
+                {
                     return false;
+                }
 
                 // Filter by cloud status
-                if (options.IgnoreCloudFiles && f.IsCloudFile)
+                // Keep cloud files in Stage 1 quick prefilter, but exclude them entirely when quick prefilter is disabled.
+                if (options.IgnoreCloudFiles && !options.EnableQuickPrefilter && f.IsCloudFile)
+                {
                     return false;
+                }
 
                 // Filter by extensions
                 if (options.IncludeExtensions != null)
                 {
-                    var ext = Path.GetExtension(f.FileName).ToLowerInvariant();
+                    string ext = Path.GetExtension(f.FileName).ToLowerInvariant();
                     if (!options.IncludeExtensions.Any(e => e.Equals(ext, StringComparison.OrdinalIgnoreCase)))
+                    {
                         return false;
+                    }
                 }
 
                 if (options.ExcludeExtensions != null)
                 {
-                    var ext = Path.GetExtension(f.FileName).ToLowerInvariant();
+                    string ext = Path.GetExtension(f.FileName).ToLowerInvariant();
                     if (options.ExcludeExtensions.Any(e => e.Equals(ext, StringComparison.OrdinalIgnoreCase)))
+                    {
                         return false;
+                    }
                 }
 
                 return true;
@@ -198,14 +236,16 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(filePath))
+        {
             throw new FileNotFoundException($"File not found: {filePath}");
+        }
 
-        using var md5 = System.Security.Cryptography.MD5.Create();
-        await using var stream = File.OpenRead(filePath);
+        using MD5 md5 = System.Security.Cryptography.MD5.Create();
+        await using FileStream stream = File.OpenRead(filePath);
 
         const int sampleSize = 65536; // 64KB
-        var fileSize = stream.Length;
-        var buffer = new byte[sampleSize * 2]; // For first + last
+        long fileSize = stream.Length;
+        byte[] buffer = new byte[sampleSize * 2]; // For first + last
 
         // Read first 64KB
         int bytesRead = await stream.ReadAsync(buffer, 0, sampleSize, cancellationToken);
@@ -213,11 +253,11 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         // Read last 64KB if file is larger than 128KB
         if (fileSize > sampleSize * 2)
         {
-            stream.Seek(-sampleSize, SeekOrigin.End);
+            _ = stream.Seek(-sampleSize, SeekOrigin.End);
             bytesRead += await stream.ReadAsync(buffer, sampleSize, sampleSize, cancellationToken);
         }
 
-        var hash = md5.ComputeHash(buffer, 0, bytesRead);
+        byte[] hash = md5.ComputeHash(buffer, 0, bytesRead);
         return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
     }
 
@@ -231,34 +271,43 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         // Helper to get base name (before first dash or dot, not including extension)
         string GetBaseName(string fileName)
         {
-            var name = System.IO.Path.GetFileNameWithoutExtension(fileName);
-            var dashIdx = name.IndexOf('-');
+            string name = System.IO.Path.GetFileNameWithoutExtension(fileName);
+            int dashIdx = name.IndexOf('-');
             if (dashIdx > 0)
+            {
                 name = name.Substring(0, dashIdx);
+            }
+
             return name;
         }
 
         // Strategy 1: Shortest base name (original)
-        var byBaseName = duplicateGroup
+        List<FileEntry> byBaseName = duplicateGroup
             .OrderBy(f => GetBaseName(f.FileName).Length)
             .ThenBy(f => GetBaseName(f.FileName), StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var shortestBaseLen = GetBaseName(byBaseName[0].FileName).Length;
-        var shortestBaseGroup = byBaseName.Where(f => GetBaseName(f.FileName).Length == shortestBaseLen).ToList();
+        int shortestBaseLen = GetBaseName(byBaseName[0].FileName).Length;
+        List<FileEntry> shortestBaseGroup = byBaseName.Where(f => GetBaseName(f.FileName).Length == shortestBaseLen).ToList();
         if (shortestBaseGroup.Count == 1)
+        {
             return shortestBaseGroup[0];
+        }
 
         // If tie, use earliest last modified date
-        var byDate = shortestBaseGroup.OrderBy(f => f.LastModified).ToList();
-        var earliestDate = byDate[0].LastModified;
-        var earliestDateGroup = byDate.Where(f => f.LastModified == earliestDate).ToList();
+        List<FileEntry> byDate = shortestBaseGroup.OrderBy(f => f.LastModified).ToList();
+        DateTime earliestDate = byDate[0].LastModified;
+        List<FileEntry> earliestDateGroup = byDate.Where(f => f.LastModified == earliestDate).ToList();
         if (earliestDateGroup.Count == 1)
+        {
             return earliestDateGroup[0];
+        }
 
         // If still tie, use alphabetically first path
-        var byPath = earliestDateGroup.OrderBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        FileEntry? byPath = earliestDateGroup.OrderBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
         if (byPath != null)
+        {
             return byPath;
+        }
 
         // Fallback
         return duplicateGroup.First();
@@ -269,7 +318,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
     /// </summary>
     private static void IdentifyOriginalFiles(List<DuplicateGroup> duplicateGroups)
     {
-        foreach (var group in duplicateGroups)
+        foreach (DuplicateGroup group in duplicateGroups)
         {
             if (group.Files.Count > 0)
             {

@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using FileVault.Core.Scanning;
 using FileVault.Core.Services;
 using FileVault.Data.Context;
@@ -11,7 +6,6 @@ using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Microsoft.EntityFrameworkCore;
 using Moq;
-using Xunit;
 
 namespace FileVault.Tests.Integration;
 
@@ -32,39 +26,39 @@ public class EndToEndTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _tempDir = Path.Combine(Path.GetTempPath(), $"FV_E2E_{Guid.NewGuid()}");
-        _dbPath  = Path.Combine(Path.GetTempPath(), $"FV_E2E_{Guid.NewGuid()}.db");
-        Directory.CreateDirectory(_tempDir);
+        _dbPath = Path.Combine(Path.GetTempPath(), $"FV_E2E_{Guid.NewGuid()}.db");
+        _ = Directory.CreateDirectory(_tempDir);
 
         _dbOptions = new DbContextOptionsBuilder<FileVaultContext>()
             .UseSqlite($"Data Source={_dbPath}")
             .Options;
 
-        using var ctx = new FileVaultContext(_dbOptions);
-        await ctx.Database.EnsureCreatedAsync();
+        using FileVaultContext ctx = new(_dbOptions);
+        _ = await ctx.Database.EnsureCreatedAsync();
     }
 
     public async Task DisposeAsync()
     {
         await Task.CompletedTask;
-        try { if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, true); } catch { }
-        try { if (File.Exists(_dbPath))       File.Delete(_dbPath); }            catch { }
+        try { if (Directory.Exists(_tempDir)) { Directory.Delete(_tempDir, true); } } catch { }
+        try { if (File.Exists(_dbPath)) { File.Delete(_dbPath); } } catch { }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private FileEntry MakeEntry(int id, string name, long size, bool isCloud = false,
         DateTime? modified = null) => new()
-    {
-        Id           = id,
-        FileName     = name,
-        FullPath     = Path.Combine(_tempDir, name),
-        SizeBytes    = size,
-        FileType     = Path.GetExtension(name),
-        DirectoryPath = _tempDir,
-        IsOnDisk     = !isCloud,
-        IsCloudFile  = isCloud,
-        LastModified = modified ?? DateTime.UtcNow
-    };
+        {
+            Id = id,
+            FileName = name,
+            FullPath = Path.Combine(_tempDir, name),
+            SizeBytes = size,
+            FileType = Path.GetExtension(name),
+            DirectoryPath = _tempDir,
+            IsOnDisk = !isCloud,
+            IsCloudFile = isCloud,
+            LastModified = modified ?? DateTime.UtcNow
+        };
 
     private MainWindowViewModel CreateViewModel(
         IDuplicateDetectionService? dupSvc = null,
@@ -74,7 +68,7 @@ public class EndToEndTests : IAsyncLifetime
             new FileScanner(),
             new FileEntryRepository(new FileVaultContext(_dbOptions)),
             new ScanJobRepository(new FileVaultContext(_dbOptions)),
-            dupSvc  ?? new Mock<IDuplicateDetectionService>().Object,
+            dupSvc ?? new Mock<IDuplicateDetectionService>().Object,
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
             filterSvc ?? new FilterService());
@@ -87,16 +81,16 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task Filter_MinSize_ExcludesSmallFiles()
     {
-        var files = new[]
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "tiny.txt",   size: 100),
             MakeEntry(2, "medium.txt", size: 5_000),
             MakeEntry(3, "large.txt",  size: 100_000)
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { MinSizeBytes = 1_000 };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { MinSizeBytes = 1_000 };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
         Assert.Equal(2, result.Count);
         Assert.DoesNotContain(result, f => f.FileName == "tiny.txt");
@@ -105,16 +99,16 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task Filter_MaxSize_ExcludesLargeFiles()
     {
-        var files = new[]
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "tiny.txt",   size: 100),
             MakeEntry(2, "medium.txt", size: 5_000),
             MakeEntry(3, "large.txt",  size: 100_000)
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { MaxSizeBytes = 9_999 };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { MaxSizeBytes = 9_999 };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
         Assert.Equal(2, result.Count);
         Assert.DoesNotContain(result, f => f.FileName == "large.txt");
@@ -123,17 +117,17 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task Filter_SizeRange_ReturnsOnlyFilesInRange()
     {
-        var files = new[]
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "a.txt", size: 100),
             MakeEntry(2, "b.txt", size: 5_000),
             MakeEntry(3, "c.txt", size: 50_000),
             MakeEntry(4, "d.txt", size: 200_000)
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { MinSizeBytes = 1_000, MaxSizeBytes = 100_000 };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { MinSizeBytes = 1_000, MaxSizeBytes = 100_000 };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
         Assert.Equal(2, result.Count);
         Assert.Contains(result, f => f.FileName == "b.txt");
@@ -143,17 +137,17 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task Filter_FromDate_ExcludesOlderFiles()
     {
-        var cutoff = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var files = new[]
+        DateTime cutoff = new(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "old.txt",     size: 100, modified: new DateTime(2020, 6, 1, 0, 0, 0, DateTimeKind.Utc)),
             MakeEntry(2, "recent.txt",  size: 100, modified: new DateTime(2024, 3, 15, 0, 0, 0, DateTimeKind.Utc)),
             MakeEntry(3, "newest.txt",  size: 100, modified: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc))
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { FromDate = cutoff };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { FromDate = cutoff };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
         Assert.Equal(2, result.Count);
         Assert.DoesNotContain(result, f => f.FileName == "old.txt");
@@ -162,34 +156,34 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task Filter_ToDate_ExcludesNewerFiles()
     {
-        var cutoff = new DateTime(2023, 12, 31, 23, 59, 59, DateTimeKind.Utc);
-        var files = new[]
+        DateTime cutoff = new(2023, 12, 31, 23, 59, 59, DateTimeKind.Utc);
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "old.txt",    size: 100, modified: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)),
             MakeEntry(2, "recent.txt", size: 100, modified: new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc))
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { ToDate = cutoff };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { ToDate = cutoff };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
-        Assert.Single(result);
+        _ = Assert.Single(result);
         Assert.Equal("old.txt", result[0].FileName);
     }
 
     [Fact]
     public async Task Filter_CloudFilesOnly_ReturnsOnlyCloudFiles()
     {
-        var files = new[]
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "local.txt",  size: 100, isCloud: false),
             MakeEntry(2, "cloud.txt",  size: 100, isCloud: true),
             MakeEntry(3, "cloud2.txt", size: 100, isCloud: true)
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { CloudFilesOnly = true };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { CloudFilesOnly = true };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
         Assert.Equal(2, result.Count);
         Assert.All(result, f => Assert.True(f.IsCloudFile));
@@ -198,52 +192,52 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task Filter_LocalFilesOnly_ReturnsOnlyLocalFiles()
     {
-        var files = new[]
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "local.txt",  size: 100, isCloud: false),
             MakeEntry(2, "cloud.txt",  size: 100, isCloud: true)
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { LocalFilesOnly = true };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { LocalFilesOnly = true };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
-        Assert.Single(result);
+        _ = Assert.Single(result);
         Assert.Equal("local.txt", result[0].FileName);
     }
 
     [Fact]
     public async Task Filter_CombinedCriteria_AllApplied()
     {
-        var cutoff = new DateTime(2023, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var files = new[]
+        DateTime cutoff = new(2023, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "match.txt",   size: 5_000, isCloud: false, modified: new DateTime(2023, 6, 1, 0, 0, 0, DateTimeKind.Utc)),
             MakeEntry(2, "small.txt",   size: 100,   isCloud: false, modified: new DateTime(2023, 6, 1, 0, 0, 0, DateTimeKind.Utc)),
             MakeEntry(3, "cloud.txt",   size: 5_000, isCloud: true,  modified: new DateTime(2023, 6, 1, 0, 0, 0, DateTimeKind.Utc)),
             MakeEntry(4, "old.txt",     size: 5_000, isCloud: false, modified: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc))
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria
+        FilterService svc = new();
+        FilterCriteria criteria = new()
         {
-            MinSizeBytes   = 1_000,
+            MinSizeBytes = 1_000,
             LocalFilesOnly = true,
-            FromDate       = cutoff
+            FromDate = cutoff
         };
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
-        Assert.Single(result);
+        _ = Assert.Single(result);
         Assert.Equal("match.txt", result[0].FileName);
     }
 
     [Fact]
     public async Task Filter_EmptyCollection_ReturnsEmpty()
     {
-        var svc = new FilterService();
-        var criteria = new FilterCriteria { MinSizeBytes = 1000 };
+        FilterService svc = new();
+        FilterCriteria criteria = new() { MinSizeBytes = 1000 };
 
-        var result = await svc.ApplyFiltersAsync(Array.Empty<FileEntry>(), criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(Array.Empty<FileEntry>(), criteria);
 
         Assert.Empty(result);
     }
@@ -251,15 +245,15 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task Filter_NoActiveFilters_ReturnsAll()
     {
-        var files = new[]
+        FileEntry[] files = new[]
         {
             MakeEntry(1, "a.txt", size: 100),
             MakeEntry(2, "b.txt", size: 200)
         };
-        var svc = new FilterService();
-        var criteria = new FilterCriteria(); // no filters set
+        FilterService svc = new();
+        FilterCriteria criteria = new(); // no filters set
 
-        var result = await svc.ApplyFiltersAsync(files, criteria);
+        List<FileEntry> result = await svc.ApplyFiltersAsync(files, criteria);
 
         Assert.Equal(2, result.Count);
     }
@@ -271,53 +265,53 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task ViewModel_ApplyFilters_MinSize_UpdatesFilteredResults()
     {
-        var vm = CreateViewModel();
-        vm.AddFileResult(MakeEntry(1, "tiny.txt",  size: 50));
-        vm.AddFileResult(MakeEntry(2, "big.txt",   size: 50_000));
+        MainWindowViewModel vm = CreateViewModel();
+        vm.AddFileResult(MakeEntry(1, "tiny.txt", size: 50));
+        vm.AddFileResult(MakeEntry(2, "big.txt", size: 50_000));
         vm.MinSizeFilter = 1_000;
 
         await vm.ApplyFiltersAsync();
 
-        Assert.Single(vm.FilteredResults);
+        _ = Assert.Single(vm.FilteredResults);
         Assert.Equal("big.txt", vm.FilteredResults[0].FileName);
     }
 
     [Fact]
     public async Task ViewModel_ApplyFilters_DateRange_UpdatesFilteredResults()
     {
-        var vm = CreateViewModel();
-        vm.AddFileResult(MakeEntry(1, "old.txt",    size: 100, modified: new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        MainWindowViewModel vm = CreateViewModel();
+        vm.AddFileResult(MakeEntry(1, "old.txt", size: 100, modified: new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
         vm.AddFileResult(MakeEntry(2, "recent.txt", size: 100, modified: new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
         vm.FromDate = new DateTime(2022, 1, 1);
 
         await vm.ApplyFiltersAsync();
 
-        Assert.Single(vm.FilteredResults);
+        _ = Assert.Single(vm.FilteredResults);
         Assert.Equal("recent.txt", vm.FilteredResults[0].FileName);
     }
 
     [Fact]
     public async Task ViewModel_ApplyFilters_CloudFilesOnly_UpdatesFilteredResults()
     {
-        var vm = CreateViewModel();
+        MainWindowViewModel vm = CreateViewModel();
         vm.AddFileResult(MakeEntry(1, "local.txt", size: 100, isCloud: false));
         vm.AddFileResult(MakeEntry(2, "cloud.txt", size: 100, isCloud: true));
         vm.CloudFilesOnly = true;
 
         await vm.ApplyFiltersAsync();
 
-        Assert.Single(vm.FilteredResults);
+        _ = Assert.Single(vm.FilteredResults);
         Assert.Equal("cloud.txt", vm.FilteredResults[0].FileName);
     }
 
     [Fact]
     public async Task ViewModel_ClearFilters_ResetsFilteredResultsAndAdvancedFields()
     {
-        var vm = CreateViewModel();
+        MainWindowViewModel vm = CreateViewModel();
         vm.AddFileResult(MakeEntry(1, "a.txt", size: 100));
-        vm.MinSizeFilter   = 999_999;
-        vm.FromDate        = new DateTime(2030, 1, 1);
-        vm.CloudFilesOnly  = true;
+        vm.MinSizeFilter = 999_999;
+        vm.FromDate = new DateTime(2030, 1, 1);
+        vm.CloudFilesOnly = true;
         await vm.ApplyFiltersAsync();
         // at this point FilteredResults should be empty (no files match)
 
@@ -332,7 +326,7 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public async Task ViewModel_FilterSummary_UpdatedAfterApply()
     {
-        var vm = CreateViewModel();
+        MainWindowViewModel vm = CreateViewModel();
         vm.AddFileResult(MakeEntry(1, "a.txt", size: 100));
         vm.AddFileResult(MakeEntry(2, "b.txt", size: 100));
         vm.NameFilter = "a";
@@ -349,74 +343,74 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public void DeleteFile_RemovesFromFileResults_AndDuplicateGroup()
     {
-        var vm = CreateViewModel();
+        MainWindowViewModel vm = CreateViewModel();
 
-        var original = MakeEntry(1, "orig.jpg", size: 1_000_000);
-        var dup      = MakeEntry(2, "dup.jpg",  size: 1_000_000);
+        FileEntry original = MakeEntry(1, "orig.jpg", size: 1_000_000);
+        FileEntry dup = MakeEntry(2, "dup.jpg", size: 1_000_000);
 
         vm.AddFileResult(original);
         vm.AddFileResult(dup);
 
-        var group = new DuplicateGroup
+        DuplicateGroup group = new()
         {
-            FileHash      = "aabbcc",
+            FileHash = "aabbcc",
             FileSizeBytes = 1_000_000,
-            OriginalFile  = original,
-            Files         = new List<FileEntry> { original, dup }
+            OriginalFile = original,
+            Files = [original, dup]
         };
         vm.DuplicateGroups.Add(group);
 
         vm.DeleteFile(dup.FullPath);
 
-        Assert.DoesNotContain(vm.FileResults,     f => f.FullPath == dup.FullPath);
+        Assert.DoesNotContain(vm.FileResults, f => f.FullPath == dup.FullPath);
         Assert.Empty(vm.DuplicateGroups); // group had only 2 files → removed
     }
 
     [Fact]
     public void DeleteFile_GroupWithThreeFiles_GroupRemainsWithTwoFiles()
     {
-        var vm = CreateViewModel();
+        MainWindowViewModel vm = CreateViewModel();
 
-        var f1 = MakeEntry(1, "a.jpg", size: 500_000);
-        var f2 = MakeEntry(2, "b.jpg", size: 500_000);
-        var f3 = MakeEntry(3, "c.jpg", size: 500_000);
+        FileEntry f1 = MakeEntry(1, "a.jpg", size: 500_000);
+        FileEntry f2 = MakeEntry(2, "b.jpg", size: 500_000);
+        FileEntry f3 = MakeEntry(3, "c.jpg", size: 500_000);
 
         vm.AddFileResult(f1);
         vm.AddFileResult(f2);
         vm.AddFileResult(f3);
 
-        var group = new DuplicateGroup
+        DuplicateGroup group = new()
         {
-            FileHash      = "xyz",
+            FileHash = "xyz",
             FileSizeBytes = 500_000,
-            OriginalFile  = f1,
-            Files         = new List<FileEntry> { f1, f2, f3 }
+            OriginalFile = f1,
+            Files = [f1, f2, f3]
         };
         vm.DuplicateGroups.Add(group);
 
         vm.DeleteFile(f3.FullPath);
 
-        Assert.Single(vm.DuplicateGroups);
+        _ = Assert.Single(vm.DuplicateGroups);
         Assert.Equal(2, vm.DuplicateGroups[0].Files.Count);
     }
 
     [Fact]
     public void DeleteFile_UpdatesTotalDuplicateGroupsAndWastedSpace()
     {
-        var vm = CreateViewModel();
+        MainWindowViewModel vm = CreateViewModel();
 
-        var orig = MakeEntry(1, "orig.mp4", size: 10_000_000);
-        var dup  = MakeEntry(2, "dup.mp4",  size: 10_000_000);
+        FileEntry orig = MakeEntry(1, "orig.mp4", size: 10_000_000);
+        FileEntry dup = MakeEntry(2, "dup.mp4", size: 10_000_000);
 
         vm.AddFileResult(orig);
         vm.AddFileResult(dup);
 
-        var group = new DuplicateGroup
+        DuplicateGroup group = new()
         {
-            FileHash      = "hash1",
+            FileHash = "hash1",
             FileSizeBytes = 10_000_000,
-            OriginalFile  = orig,
-            Files         = new List<FileEntry> { orig, dup }
+            OriginalFile = orig,
+            Files = [orig, dup]
         };
         vm.DuplicateGroups.Add(group);
 
@@ -429,13 +423,13 @@ public class EndToEndTests : IAsyncLifetime
     [Fact]
     public void KeepFile_LeavesCollectionsUnchanged_SetsStatusMessage()
     {
-        var vm = CreateViewModel();
-        var entry = MakeEntry(1, "keeper.docx", size: 2_000);
+        MainWindowViewModel vm = CreateViewModel();
+        FileEntry entry = MakeEntry(1, "keeper.docx", size: 2_000);
         vm.AddFileResult(entry);
 
         vm.KeepFile(entry.FullPath);
 
-        Assert.Single(vm.FileResults);
+        _ = Assert.Single(vm.FileResults);
         Assert.Contains("keeper.docx", vm.StatusMessage);
     }
 
@@ -447,17 +441,17 @@ public class EndToEndTests : IAsyncLifetime
     public async Task FullPipeline_ScanThenFilterByExtension_ReturnsOnlyMatchingFiles()
     {
         // Create real files on disk
-        File.WriteAllText(Path.Combine(_tempDir, "doc.txt"),  "text");
-        File.WriteAllText(Path.Combine(_tempDir, "doc.pdf"),  "pdf");
-        File.WriteAllText(Path.Combine(_tempDir, "img.jpg"),  "jpeg");
+        File.WriteAllText(Path.Combine(_tempDir, "doc.txt"), "text");
+        File.WriteAllText(Path.Combine(_tempDir, "doc.pdf"), "pdf");
+        File.WriteAllText(Path.Combine(_tempDir, "img.jpg"), "jpeg");
         File.WriteAllText(Path.Combine(_tempDir, "img2.jpg"), "jpeg2");
 
-        var scanner = new FileScanner();
-        var scanned = await scanner.ScanAsync(_tempDir);
+        FileScanner scanner = new();
+        List<FileEntry> scanned = await scanner.ScanAsync(_tempDir);
 
-        var svc      = new FilterService();
-        var criteria = new FilterCriteria { IncludeExtensions = new List<string> { ".jpg" } };
-        var filtered = await svc.ApplyFiltersAsync(scanned, criteria);
+        FilterService svc = new();
+        FilterCriteria criteria = new() { IncludeExtensions = [".jpg"] };
+        List<FileEntry> filtered = await svc.ApplyFiltersAsync(scanned, criteria);
 
         Assert.Equal(2, filtered.Count);
         Assert.All(filtered, f => Assert.Equal(".jpg", f.FileType, ignoreCase: true));
@@ -470,14 +464,14 @@ public class EndToEndTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(_tempDir, "small.txt"), "hi");
         File.WriteAllBytes(Path.Combine(_tempDir, "large.bin"), new byte[10_000]);
 
-        var scanner  = new FileScanner();
-        var scanned  = await scanner.ScanAsync(_tempDir);
-        var svc      = new FilterService();
-        var criteria = new FilterCriteria { MinSizeBytes = 1_000 };
+        FileScanner scanner = new();
+        List<FileEntry> scanned = await scanner.ScanAsync(_tempDir);
+        FilterService svc = new();
+        FilterCriteria criteria = new() { MinSizeBytes = 1_000 };
 
-        var filtered = await svc.ApplyFiltersAsync(scanned, criteria);
+        List<FileEntry> filtered = await svc.ApplyFiltersAsync(scanned, criteria);
 
-        Assert.Single(filtered);
+        _ = Assert.Single(filtered);
         Assert.Equal("large.bin", filtered[0].FileName);
     }
 }

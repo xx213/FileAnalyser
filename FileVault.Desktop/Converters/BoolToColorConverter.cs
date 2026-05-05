@@ -11,11 +11,9 @@ public class BoolToColorConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is bool isScanning)
-        {
-            return isScanning ? new SolidColorBrush(Colors.OrangeRed) : new SolidColorBrush(Colors.Green);
-        }
-        return new SolidColorBrush(Colors.Gray);
+        return value is bool isScanning
+            ? isScanning ? new SolidColorBrush(Colors.OrangeRed) : new SolidColorBrush(Colors.Green)
+            : new SolidColorBrush(Colors.Gray);
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

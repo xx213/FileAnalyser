@@ -7,6 +7,12 @@ namespace FileVault.Core.Services;
 public class DuplicateDetectionOptions
 {
     /// <summary>
+    /// Gets or sets whether to run a metadata-only prefilter stage before full duplicate confirmation.
+    /// This stage uses non-downloaded information such as file size and local metadata to identify candidate duplicates.
+    /// </summary>
+    public bool EnableQuickPrefilter { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the detection method to use.
     /// </summary>
     public DuplicateDetectionMethod DetectionMethod { get; set; } = DuplicateDetectionMethod.ExactMatch;
@@ -69,7 +75,7 @@ public class DuplicateDetectionOptions
     {
         errorMessage = null;
 
-        if (SimilarityThreshold < 0 || SimilarityThreshold > 100)
+        if (SimilarityThreshold is < 0 or > 100)
         {
             errorMessage = "Similarity threshold must be between 0 and 100";
             return false;

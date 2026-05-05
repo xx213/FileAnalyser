@@ -1,5 +1,4 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore.Migrations;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -11,7 +10,7 @@ namespace FileVault.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.CreateTable(
+            _ = migrationBuilder.CreateTable(
                 name: "ScanJobs",
                 columns: table => new
                 {
@@ -26,10 +25,10 @@ namespace FileVault.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_ScanJobs", x => x.Id);
+                    _ = table.PrimaryKey("PK_ScanJobs", x => x.Id);
                 });
 
-            migrationBuilder.CreateTable(
+            _ = migrationBuilder.CreateTable(
                 name: "FileEntries",
                 columns: table => new
                 {
@@ -49,8 +48,8 @@ namespace FileVault.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_FileEntries", x => x.Id);
-                    table.ForeignKey(
+                    _ = table.PrimaryKey("PK_FileEntries", x => x.Id);
+                    _ = table.ForeignKey(
                         name: "FK_FileEntries_ScanJobs_ScanJobId",
                         column: x => x.ScanJobId,
                         principalTable: "ScanJobs",
@@ -58,7 +57,7 @@ namespace FileVault.Data.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
-            migrationBuilder.CreateTable(
+            _ = migrationBuilder.CreateTable(
                 name: "FileAnalyses",
                 columns: table => new
                 {
@@ -71,8 +70,8 @@ namespace FileVault.Data.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_FileAnalyses", x => x.Id);
-                    table.ForeignKey(
+                    _ = table.PrimaryKey("PK_FileAnalyses", x => x.Id);
+                    _ = table.ForeignKey(
                         name: "FK_FileAnalyses_FileEntries_FileEntryId",
                         column: x => x.FileEntryId,
                         principalTable: "FileEntries",
@@ -80,12 +79,12 @@ namespace FileVault.Data.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
-            migrationBuilder.CreateIndex(
+            _ = migrationBuilder.CreateIndex(
                 name: "IX_FileAnalyses_FileEntryId",
                 table: "FileAnalyses",
                 column: "FileEntryId");
 
-            migrationBuilder.CreateIndex(
+            _ = migrationBuilder.CreateIndex(
                 name: "IX_FileEntries_ScanJobId",
                 table: "FileEntries",
                 column: "ScanJobId");
@@ -94,13 +93,13 @@ namespace FileVault.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
+            _ = migrationBuilder.DropTable(
                 name: "FileAnalyses");
 
-            migrationBuilder.DropTable(
+            _ = migrationBuilder.DropTable(
                 name: "FileEntries");
 
-            migrationBuilder.DropTable(
+            _ = migrationBuilder.DropTable(
                 name: "ScanJobs");
         }
     }

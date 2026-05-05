@@ -1,10 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Linq;
-using Xunit;
-using FileVault.Data.Models;
 using FileVault.Core.Services;
+using FileVault.Data.Models;
+using System.Collections.ObjectModel;
 
 namespace FileVault.Tests.Integration;
 
@@ -31,12 +27,12 @@ public class DuplicateGroupsDisplayIntegrationTests
 
     private DuplicateGroup CreateDuplicateGroup(int groupId, int fileCount, long fileSizeBytes)
     {
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
         for (int i = 0; i < fileCount; i++)
         {
             files.Add(CreateFileEntry(
-                id: groupId * 100 + i, 
-                name: $"file_{groupId}_{i}.txt", 
+                id: (groupId * 100) + i,
+                name: $"file_{groupId}_{i}.txt",
                 fileSizeBytes));
         }
 
@@ -53,7 +49,7 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Initializes_With_EmptyCollection()
     {
         // Arrange & Act
-        var groups = new ObservableCollection<DuplicateGroup>();
+        ObservableCollection<DuplicateGroup> groups = [];
 
         // Assert
         Assert.Empty(groups);
@@ -63,14 +59,14 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Loads_SingleGroup()
     {
         // Arrange
-        var testGroup = CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000);
-        var groups = new ObservableCollection<DuplicateGroup> { testGroup };
+        DuplicateGroup testGroup = CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000);
+        ObservableCollection<DuplicateGroup> groups = [testGroup];
 
         // Act
-        var collectionCount = groups.Count;
+        _ = groups.Count;
 
         // Assert
-        Assert.Single(groups);
+        _ = Assert.Single(groups);
         Assert.Equal(3, testGroup.Files.Count);
         Assert.Equal(10000000, testGroup.FileSizeBytes);
     }
@@ -79,16 +75,16 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Loads_MultipleGroups()
     {
         // Arrange
-        var groups = new ObservableCollection<DuplicateGroup>
-        {
+        ObservableCollection<DuplicateGroup> groups =
+        [
             CreateDuplicateGroup(groupId: 1, fileCount: 2, fileSizeBytes: 5000000),
             CreateDuplicateGroup(groupId: 2, fileCount: 4, fileSizeBytes: 20000000),
             CreateDuplicateGroup(groupId: 3, fileCount: 3, fileSizeBytes: 15000000)
-        };
+        ];
 
         // Act
-        var totalGroups = groups.Count;
-        var totalFiles = groups[0].Files.Count + groups[1].Files.Count + groups[2].Files.Count;
+        int totalGroups = groups.Count;
+        int totalFiles = groups[0].Files.Count + groups[1].Files.Count + groups[2].Files.Count;
 
         // Assert
         Assert.Equal(3, totalGroups);
@@ -99,16 +95,16 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Updates_When_GroupsAdded()
     {
         // Arrange
-        var groups = new ObservableCollection<DuplicateGroup>();
-        var group1 = CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000);
+        ObservableCollection<DuplicateGroup> groups = [];
+        DuplicateGroup group1 = CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000);
 
         // Act
         groups.Add(group1);
-        var countAfterAdd = groups.Count;
+        int countAfterAdd = groups.Count;
 
-        var group2 = CreateDuplicateGroup(groupId: 2, fileCount: 2, fileSizeBytes: 5000000);
+        DuplicateGroup group2 = CreateDuplicateGroup(groupId: 2, fileCount: 2, fileSizeBytes: 5000000);
         groups.Add(group2);
-        var countAfterSecondAdd = groups.Count;
+        int countAfterSecondAdd = groups.Count;
 
         // Assert
         Assert.Equal(1, countAfterAdd);
@@ -119,11 +115,11 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Clears_When_NewScan()
     {
         // Arrange
-        var groups = new ObservableCollection<DuplicateGroup>
-        {
+        ObservableCollection<DuplicateGroup> groups =
+        [
             CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000),
             CreateDuplicateGroup(groupId: 2, fileCount: 4, fileSizeBytes: 20000000)
-        };
+        ];
 
         // Act
         groups.Clear();
@@ -136,22 +132,22 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Calculates_TotalWastedSpace()
     {
         // Arrange
-        var groups = new ObservableCollection<DuplicateGroup>
-        {
+        ObservableCollection<DuplicateGroup> groups =
+        [
             CreateDuplicateGroup(groupId: 1, fileCount: 2, fileSizeBytes: 5000000),
             CreateDuplicateGroup(groupId: 2, fileCount: 3, fileSizeBytes: 15000000),
             CreateDuplicateGroup(groupId: 3, fileCount: 2, fileSizeBytes: 10000000)
-        };
+        ];
 
         // Act
         long totalWasted = 0;
-        foreach (var group in groups)
+        foreach (DuplicateGroup group in groups)
         {
             totalWasted += group.WastedSpaceBytes;
         }
 
         // Assert - Each group wastes (count-1)*size
-        long expected = 
+        long expected =
             (5000000 * 1) +      // group 1: 2 files = 1 waste
             (15000000 * 2) +     // group 2: 3 files = 2 waste
             (10000000 * 1);      // group 3: 2 files = 1 waste
@@ -162,7 +158,7 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Handles_LargeDataSet()
     {
         // Arrange
-        var groups = new ObservableCollection<DuplicateGroup>();
+        ObservableCollection<DuplicateGroup> groups = [];
         const int groupCount = 50;
         const int filesPerGroup = 10;
 
@@ -170,8 +166,8 @@ public class DuplicateGroupsDisplayIntegrationTests
         for (int i = 0; i < groupCount; i++)
         {
             groups.Add(CreateDuplicateGroup(
-                groupId: i, 
-                fileCount: filesPerGroup, 
+                groupId: i,
+                fileCount: filesPerGroup,
                 fileSizeBytes: 1000000 * (i + 1)));
         }
 
@@ -184,14 +180,14 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_IdentifiesOriginalInEachGroup()
     {
         // Arrange
-        var groups = new ObservableCollection<DuplicateGroup>
-        {
+        ObservableCollection<DuplicateGroup> groups =
+        [
             CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000),
             CreateDuplicateGroup(groupId: 2, fileCount: 4, fileSizeBytes: 20000000)
-        };
+        ];
 
         // Act & Assert
-        foreach (var group in groups)
+        foreach (DuplicateGroup group in groups)
         {
             Assert.NotNull(group.OriginalFile);
             Assert.True(group.HasIdentifiedOriginal);
@@ -200,16 +196,32 @@ public class DuplicateGroupsDisplayIntegrationTests
     }
 
     [Fact]
+    public void DuplicateGroupsDisplay_CandidateGroups_CanBeDistinguishedFromConfirmedGroups()
+    {
+        DuplicateGroup candidateGroup = CreateDuplicateGroup(groupId: 10, fileCount: 2, fileSizeBytes: 1000);
+        candidateGroup.IsQuickPrefilterCandidate = true;
+        candidateGroup.IsFullyConfirmed = false;
+
+        DuplicateGroup confirmedGroup = CreateDuplicateGroup(groupId: 11, fileCount: 2, fileSizeBytes: 1000);
+        confirmedGroup.IsQuickPrefilterCandidate = true;
+        confirmedGroup.IsFullyConfirmed = true;
+
+        Assert.True(candidateGroup.IsQuickPrefilterCandidate);
+        Assert.False(candidateGroup.IsFullyConfirmed);
+        Assert.True(confirmedGroup.IsFullyConfirmed);
+    }
+
+    [Fact]
     public void DuplicateGroupsDisplay_ShowsFileMetadata()
     {
         // Arrange
-        var testGroup = CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000);
-        var groups = new ObservableCollection<DuplicateGroup> { testGroup };
+        DuplicateGroup testGroup = CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000);
+        ObservableCollection<DuplicateGroup> groups = [testGroup];
 
         // Act & Assert
-        foreach (var group in groups)
+        foreach (DuplicateGroup group in groups)
         {
-            foreach (var file in group.Files)
+            foreach (FileEntry file in group.Files)
             {
                 Assert.NotNull(file.FileName);
                 Assert.NotNull(file.FullPath);
@@ -223,15 +235,15 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_SortsByWastedSpaceDescending()
     {
         // Arrange
-        var groups = new List<DuplicateGroup>
-        {
+        List<DuplicateGroup> groups =
+        [
             CreateDuplicateGroup(groupId: 1, fileCount: 2, fileSizeBytes: 5000000),
             CreateDuplicateGroup(groupId: 2, fileCount: 3, fileSizeBytes: 15000000),
             CreateDuplicateGroup(groupId: 3, fileCount: 2, fileSizeBytes: 10000000)
-        };
+        ];
 
         // Act
-        var sorted = new ObservableCollection<DuplicateGroup>(
+        ObservableCollection<DuplicateGroup> sorted = new(
             groups.OrderByDescending(g => g.WastedSpaceBytes)
         );
 
@@ -245,38 +257,38 @@ public class DuplicateGroupsDisplayIntegrationTests
     {
         // This is a comprehensive E2E test
         // Arrange: Create test data as if from a real scan
-        var scannedFiles = new List<FileEntry>
-        {
+        List<FileEntry> scannedFiles =
+        [
             CreateFileEntry(id: 1, name: "doc1.pdf", sizeBytes: 1000000),
             CreateFileEntry(id: 2, name: "doc1_copy.pdf", sizeBytes: 1000000),
             CreateFileEntry(id: 3, name: "image1.jpg", sizeBytes: 5000000),
             CreateFileEntry(id: 4, name: "image1_dup.jpg", sizeBytes: 5000000)
-        };
+        ];
 
-        var duplicateGroups = new List<DuplicateGroup>
-        {
+        List<DuplicateGroup> duplicateGroups =
+        [
             new()
             {
                 FileHash = "hash_pdf",
                 FileSizeBytes = 1000000,
-                Files = new List<FileEntry> { scannedFiles[0], scannedFiles[1] },
+                Files = [scannedFiles[0], scannedFiles[1]],
                 OriginalFile = scannedFiles[0]
             },
             new()
             {
                 FileHash = "hash_jpg",
                 FileSizeBytes = 5000000,
-                Files = new List<FileEntry> { scannedFiles[2], scannedFiles[3] },
+                Files = [scannedFiles[2], scannedFiles[3]],
                 OriginalFile = scannedFiles[2]
             }
-        };
+        ];
 
-        var displayCollection = new ObservableCollection<DuplicateGroup>(duplicateGroups);
+        ObservableCollection<DuplicateGroup> displayCollection = new(duplicateGroups);
 
         // Act
-        var groupCount = displayCollection.Count;
+        int groupCount = displayCollection.Count;
         long totalWasted = 0;
-        foreach (var group in displayCollection)
+        foreach (DuplicateGroup group in displayCollection)
         {
             totalWasted += group.WastedSpaceBytes;
         }
@@ -291,11 +303,11 @@ public class DuplicateGroupsDisplayIntegrationTests
     public void DuplicateGroupsDisplay_Statistics_Calculated()
     {
         // Arrange
-        var groups = new ObservableCollection<DuplicateGroup>
-        {
+        ObservableCollection<DuplicateGroup> groups =
+        [
             CreateDuplicateGroup(groupId: 1, fileCount: 3, fileSizeBytes: 10000000),
             CreateDuplicateGroup(groupId: 2, fileCount: 2, fileSizeBytes: 5000000)
-        };
+        ];
 
         // Act
         int totalDuplicateGroups = groups.Count;

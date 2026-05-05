@@ -59,10 +59,9 @@ public class FileEntryRepository : IFileEntryRepository
     /// </summary>
     public async Task<FileEntry?> GetByFullPathAsync(string fullPath)
     {
-        if (string.IsNullOrWhiteSpace(fullPath))
-            return null;
-
-        return await _context.FileEntries
+        return string.IsNullOrWhiteSpace(fullPath)
+            ? null
+            : await _context.FileEntries
             .Include(f => f.ScanJob)
             .Include(f => f.Analyses)
             .FirstOrDefaultAsync(f => f.FullPath == fullPath);
@@ -74,10 +73,12 @@ public class FileEntryRepository : IFileEntryRepository
     public async Task AddAsync(FileEntry entry)
     {
         if (entry == null)
+        {
             throw new ArgumentNullException(nameof(entry));
+        }
 
-        await _context.FileEntries.AddAsync(entry);
-        await _context.SaveChangesAsync();
+        _ = await _context.FileEntries.AddAsync(entry);
+        _ = await _context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -86,14 +87,18 @@ public class FileEntryRepository : IFileEntryRepository
     public async Task AddRangeAsync(IEnumerable<FileEntry> entries)
     {
         if (entries == null)
+        {
             throw new ArgumentNullException(nameof(entries));
+        }
 
-        var entriesList = entries.ToList();
+        List<FileEntry> entriesList = entries.ToList();
         if (!entriesList.Any())
+        {
             return;
+        }
 
         await _context.FileEntries.AddRangeAsync(entriesList);
-        await _context.SaveChangesAsync();
+        _ = await _context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -102,10 +107,12 @@ public class FileEntryRepository : IFileEntryRepository
     public async Task UpdateAsync(FileEntry entry)
     {
         if (entry == null)
+        {
             throw new ArgumentNullException(nameof(entry));
+        }
 
-        _context.FileEntries.Update(entry);
-        await _context.SaveChangesAsync();
+        _ = _context.FileEntries.Update(entry);
+        _ = await _context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -113,11 +120,11 @@ public class FileEntryRepository : IFileEntryRepository
     /// </summary>
     public async Task DeleteAsync(int id)
     {
-        var entry = await _context.FileEntries.FindAsync(id);
+        FileEntry? entry = await _context.FileEntries.FindAsync(id);
         if (entry != null)
         {
-            _context.FileEntries.Remove(entry);
-            await _context.SaveChangesAsync();
+            _ = _context.FileEntries.Remove(entry);
+            _ = await _context.SaveChangesAsync();
         }
     }
 
@@ -126,10 +133,7 @@ public class FileEntryRepository : IFileEntryRepository
     /// </summary>
     public async Task<bool> ExistsAsync(string fullPath)
     {
-        if (string.IsNullOrWhiteSpace(fullPath))
-            return false;
-
-        return await _context.FileEntries
+        return !string.IsNullOrWhiteSpace(fullPath) && await _context.FileEntries
             .AnyAsync(f => f.FullPath == fullPath);
     }
 

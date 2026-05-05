@@ -1,6 +1,5 @@
-using FileVault.Desktop.ViewModels;
 using FileVault.Data.Models;
-using Xunit;
+using FileVault.Desktop.ViewModels;
 using System.Windows.Media;
 
 public class FileEntryViewModelTests
@@ -8,40 +7,49 @@ public class FileEntryViewModelTests
     [Fact]
     public void StatusColor_IsGreen_WhenOriginalAndNoDuplicates()
     {
-        var model = new FileEntry { FileName = "a.txt" };
-        var vm = new FileEntryViewModel(model) { IsOriginal = true, HasDuplicates = false };
+        FileEntry model = new() { FileName = "a.txt" };
+        FileEntryViewModel vm = new(model) { IsOriginal = true, HasDuplicates = false };
         Assert.Equal(Colors.LightGreen, ((SolidColorBrush)vm.StatusColor).Color);
     }
 
     [Fact]
     public void StatusColor_IsRed_WhenDuplicate()
     {
-        var model = new FileEntry { FileName = "b.txt" };
-        var vm = new FileEntryViewModel(model) { IsDuplicate = true, HasDuplicates = true, IsOriginal = false };
+        FileEntry model = new() { FileName = "b.txt" };
+        FileEntryViewModel vm = new(model) { IsDuplicate = true, HasDuplicates = true, IsOriginal = false };
         Assert.Equal(Colors.Red, ((SolidColorBrush)vm.StatusColor).Color);
     }
 
     [Fact]
     public void StatusColor_IsDarkBlue_WhenOriginalIdentifiedInDuplicateGroup()
     {
-        var model = new FileEntry { FileName = "c.txt" };
-        var vm = new FileEntryViewModel(model) { IsOriginal = true, HasDuplicates = true, IsOriginalDeleted = false };
+        FileEntry model = new() { FileName = "c.txt" };
+        FileEntryViewModel vm = new(model) { IsOriginal = true, HasDuplicates = true, IsOriginalDeleted = false };
         Assert.Equal(Colors.DarkBlue, ((SolidColorBrush)vm.StatusColor).Color);
     }
 
     [Fact]
     public void StatusColor_IsLightBlue_WhenMarkedDuplicate()
     {
-        var model = new FileEntry { FileName = "d.txt" };
-        var vm = new FileEntryViewModel(model) { IsMarkedDuplicate = true };
+        FileEntry model = new() { FileName = "d.txt" };
+        FileEntryViewModel vm = new(model) { IsMarkedDuplicate = true };
         Assert.Equal(Colors.LightBlue, ((SolidColorBrush)vm.StatusColor).Color);
+    }
+
+    [Fact]
+    public void StatusColor_IsGoldenrod_WhenCandidateDuplicate()
+    {
+        FileEntry model = new() { FileName = "candidate.txt" };
+        FileEntryViewModel vm = new(model) { IsCandidateDuplicate = true };
+        Assert.Equal(Colors.Goldenrod, ((SolidColorBrush)vm.StatusColor).Color);
+        Assert.Equal("◌", vm.StatusIcon);
     }
 
     [Fact]
     public void LocationIcon_IsCloud_ForCloudFiles()
     {
-        var model = new FileEntry { FileName = "cloud.txt", IsCloudFile = true, CloudProvider = "OneDrive" };
-        var vm = new FileEntryViewModel(model);
+        FileEntry model = new() { FileName = "cloud.txt", IsCloudFile = true, CloudProvider = "OneDrive" };
+        FileEntryViewModel vm = new(model);
         Assert.Equal("☁", vm.LocationIcon);
         Assert.Contains("Cloud", vm.LocationToolTip);
     }
@@ -49,8 +57,8 @@ public class FileEntryViewModelTests
     [Fact]
     public void LocationIcon_IsComputer_ForLocalFiles()
     {
-        var model = new FileEntry { FileName = "local.txt", IsCloudFile = false };
-        var vm = new FileEntryViewModel(model);
+        FileEntry model = new() { FileName = "local.txt", IsCloudFile = false };
+        FileEntryViewModel vm = new(model);
         Assert.Equal("💻", vm.LocationIcon);
         Assert.Equal("Local file", vm.LocationToolTip);
     }

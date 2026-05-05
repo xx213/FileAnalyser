@@ -1,6 +1,6 @@
 using FileVault.Core.Services;
 using FileVault.Data.Models;
-using Xunit;
+using System.Diagnostics;
 
 namespace FileVault.Tests.Services;
 
@@ -23,10 +23,10 @@ public class FileAnalysisServiceTests
     public async Task T01_AnalyzeFilesAsync_EmptyCollection_ReturnsZeroStatistics()
     {
         // Arrange
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.NotNull(result);
@@ -40,13 +40,13 @@ public class FileAnalysisServiceTests
     public async Task T02_AnalyzeFilesAsync_SingleFile_CalculatesCorrectly()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "test.txt", SizeBytes = 1024, FileType = ".txt" }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.NotNull(result);
@@ -62,15 +62,15 @@ public class FileAnalysisServiceTests
     public async Task T03_AnalyzeFilesAsync_MultipleFiles_CalculatesAverageAndMedian()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "small.txt", SizeBytes = 1024 },
             new FileEntry { FileName = "medium.txt", SizeBytes = 1024 * 512 },
             new FileEntry { FileName = "large.txt", SizeBytes = 1024 * 1024 }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.Equal(3, result.TotalFileCount);
@@ -84,16 +84,16 @@ public class FileAnalysisServiceTests
     public async Task T04_AnalyzeFilesAsync_CountsUniqueFileTypes()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", SizeBytes = 100 },
             new FileEntry { FileName = "file2.txt", SizeBytes = 200 },
             new FileEntry { FileName = "file1.pdf", SizeBytes = 300 },
             new FileEntry { FileName = "file2.docx", SizeBytes = 400 }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.Equal(3, result.UniqueFileTypes);
@@ -106,16 +106,16 @@ public class FileAnalysisServiceTests
     public async Task T05_AnalyzeFilesAsync_TracksMostCommonFileType()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", SizeBytes = 100 },
             new FileEntry { FileName = "file2.txt", SizeBytes = 200 },
             new FileEntry { FileName = "file3.txt", SizeBytes = 300 },
             new FileEntry { FileName = "file1.pdf", SizeBytes = 400 }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.Equal(".txt", result.MostCommonFileType);
@@ -125,15 +125,15 @@ public class FileAnalysisServiceTests
     public async Task T06_AnalyzeFilesAsync_CountsCloudFiles()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "local.txt", SizeBytes = 100, IsCloudFile = false },
             new FileEntry { FileName = "cloud1.txt", SizeBytes = 200, IsCloudFile = true, CloudProvider = "OneDrive" },
             new FileEntry { FileName = "cloud2.txt", SizeBytes = 300, IsCloudFile = true, CloudProvider = "GoogleDrive" }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.Equal(2, result.CloudFileCount);
@@ -144,15 +144,15 @@ public class FileAnalysisServiceTests
     public async Task T07_AnalyzeFilesAsync_CountsFilesNotOnDisk()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", IsOnDisk = true },
             new FileEntry { FileName = "file2.txt", IsOnDisk = false },
             new FileEntry { FileName = "file3.txt", IsOnDisk = false }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.Equal(2, result.NotOnDiskCount);
@@ -195,16 +195,16 @@ public class FileAnalysisServiceTests
     public void T12_GetLargestFiles_ReturnsTopNFiles()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "small.txt", SizeBytes = 100 },
             new FileEntry { FileName = "medium.txt", SizeBytes = 500 },
             new FileEntry { FileName = "large.txt", SizeBytes = 1000 },
             new FileEntry { FileName = "huge.txt", SizeBytes = 5000 }
-        };
+        ];
 
         // Act
-        var result = _service.GetLargestFiles(files, 2);
+        List<FileEntry> result = _service.GetLargestFiles(files, 2);
 
         // Assert
         Assert.Equal(2, result.Count);
@@ -216,14 +216,14 @@ public class FileAnalysisServiceTests
     public void T13_GetLargestFiles_RequestsMoreThanAvailable_ReturnsAllFiles()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", SizeBytes = 100 },
             new FileEntry { FileName = "file2.txt", SizeBytes = 200 }
-        };
+        ];
 
         // Act
-        var result = _service.GetLargestFiles(files, 10);
+        List<FileEntry> result = _service.GetLargestFiles(files, 10);
 
         // Assert
         Assert.Equal(2, result.Count);
@@ -233,17 +233,17 @@ public class FileAnalysisServiceTests
     public void T14_GetSizeRanges_CategorizesFilesCorrectly()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "tiny.txt", SizeBytes = 500 },                           // < 1 MB
             new FileEntry { FileName = "small.txt", SizeBytes = 5 * 1024 * 1024 },             // 1-10 MB
             new FileEntry { FileName = "medium.txt", SizeBytes = 50 * 1024 * 1024 },           // 10-100 MB
             new FileEntry { FileName = "large.txt", SizeBytes = 500 * 1024 * 1024 },           // 100 MB - 1 GB
             new FileEntry { FileName = "huge.txt", SizeBytes = 2L * 1024 * 1024 * 1024 }       // > 1 GB
-        };
+        ];
 
         // Act
-        var result = _service.GetSizeRanges(files);
+        Dictionary<string, SizeRangeStatistics> result = _service.GetSizeRanges(files);
 
         // Assert
         Assert.Equal(1, result["< 1 MB"].FileCount);
@@ -261,17 +261,17 @@ public class FileAnalysisServiceTests
     public async Task T15_AnalyzeFilesAsync_WithProgress_ReportsCalls()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", SizeBytes = 100 },
             new FileEntry { FileName = "file2.txt", SizeBytes = 200 },
             new FileEntry { FileName = "file3.txt", SizeBytes = 300 }
-        };
-        var progressReports = new List<int>();
-        var progress = new Progress<int>(p => progressReports.Add(p));
+        ];
+        List<int> progressReports = [];
+        Progress<int> progress = new(p => progressReports.Add(p));
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files, progress);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files, progress);
 
         // Assert
         Assert.NotEmpty(progressReports);
@@ -285,14 +285,14 @@ public class FileAnalysisServiceTests
     public async Task T16_AnalyzeFilesAsync_LargeFilesPercentage_CalculatesCorrectly()
     {
         // Arrange - 10 files, largest 1 should be top 10%
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
         for (int i = 0; i < 10; i++)
         {
             files.Add(new FileEntry { FileName = $"file{i}.txt", SizeBytes = (i + 1) * 100 });
         }
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.True(result.LargeFilesPercentage > 0);
@@ -303,15 +303,15 @@ public class FileAnalysisServiceTests
     public async Task T17_GetStatisticsByTypeAsync_BreaksDownByExtension()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", SizeBytes = 100 },
             new FileEntry { FileName = "file2.txt", SizeBytes = 200 },
             new FileEntry { FileName = "file1.pdf", SizeBytes = 500 }
-        };
+        ];
 
         // Act
-        var result = await _service.GetStatisticsByTypeAsync(files);
+        Dictionary<string, FileTypeStatistics> result = await _service.GetStatisticsByTypeAsync(files);
 
         // Assert
         Assert.Contains(".txt", result.Keys);
@@ -324,16 +324,16 @@ public class FileAnalysisServiceTests
     public async Task T18_GetStatisticsByTypeAsync_CalculatesPercentages()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", SizeBytes = 100 },
             new FileEntry { FileName = "file2.txt", SizeBytes = 200 },
             new FileEntry { FileName = "file3.pdf", SizeBytes = 300 },
             new FileEntry { FileName = "file4.docx", SizeBytes = 400 }
-        };
+        ];
 
         // Act
-        var result = await _service.GetStatisticsByTypeAsync(files);
+        Dictionary<string, FileTypeStatistics> result = await _service.GetStatisticsByTypeAsync(files);
 
         // Assert
         Assert.Equal(2, result[".txt"].FileCount);
@@ -345,14 +345,14 @@ public class FileAnalysisServiceTests
     public async Task T19_AnalyzeFilesAsync_HandlesNoExtensionFiles()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "Makefile", SizeBytes = 100 },
             new FileEntry { FileName = "README", SizeBytes = 200 }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.Contains("(no extension)", result.FileTypeFrequency.Keys);
@@ -362,13 +362,13 @@ public class FileAnalysisServiceTests
     public async Task T20_AnalyzeFilesAsync_FormattingConsistency_AllPropertiesFilled()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file.txt", SizeBytes = 1024 * 1024 }
-        };
+        ];
 
         // Act
-        var result = await _service.AnalyzeFilesAsync(files);
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
 
         // Assert
         Assert.False(string.IsNullOrEmpty(result.FormattedTotalBytes));
@@ -385,12 +385,12 @@ public class FileAnalysisServiceTests
     public async Task T21_AnalyzeFilesAsync_WithCancellation_CancelsOperation()
     {
         // Arrange
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
         for (int i = 0; i < 100; i++)
         {
             files.Add(new FileEntry { FileName = $"file{i}.txt", SizeBytes = i * 100 });
         }
-        var cts = new CancellationTokenSource();
+        CancellationTokenSource cts = new();
 
         // Cancel almost immediately
         cts.CancelAfter(TimeSpan.FromMilliseconds(1));
@@ -400,7 +400,7 @@ public class FileAnalysisServiceTests
         // This test verifies the service respects the cancellation token.
         try
         {
-            await _service.AnalyzeFilesAsync(files, null, cts.Token);
+            _ = await _service.AnalyzeFilesAsync(files, null, cts.Token);
             // If it completes without cancellation, that's also acceptable in fast scenarios
             Assert.True(cts.Token.IsCancellationRequested || true);
         }
@@ -415,20 +415,20 @@ public class FileAnalysisServiceTests
     public async Task T22_AnalyzeFilesAsync_LargeFileCollection_PerformsReasonably()
     {
         // Arrange
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
         for (int i = 0; i < 10000; i++)
         {
-            files.Add(new FileEntry 
-            { 
-                FileName = $"file{i}.txt", 
+            files.Add(new FileEntry
+            {
+                FileName = $"file{i}.txt",
                 SizeBytes = (i + 1) * 1024,
                 IsCloudFile = i % 2 == 0
             });
         }
 
         // Act
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var result = await _service.AnalyzeFilesAsync(files);
+        Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        FileStatistics result = await _service.AnalyzeFilesAsync(files);
         stopwatch.Stop();
 
         // Assert
@@ -440,10 +440,10 @@ public class FileAnalysisServiceTests
     public void T23_GetSizeRanges_AllRangesPresent_AlwaysIncludesAllKeys()
     {
         // Arrange
-        var files = new List<FileEntry> { new FileEntry { FileName = "file.txt", SizeBytes = 100 } };
+        List<FileEntry> files = [new FileEntry { FileName = "file.txt", SizeBytes = 100 }];
 
         // Act
-        var result = _service.GetSizeRanges(files);
+        Dictionary<string, SizeRangeStatistics> result = _service.GetSizeRanges(files);
 
         // Assert
         Assert.Equal(5, result.Count);
@@ -458,10 +458,10 @@ public class FileAnalysisServiceTests
     public async Task T24_GetStatisticsByTypeAsync_EmptyCollection_ReturnsEmptyDictionary()
     {
         // Arrange
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
 
         // Act
-        var result = await _service.GetStatisticsByTypeAsync(files);
+        Dictionary<string, FileTypeStatistics> result = await _service.GetStatisticsByTypeAsync(files);
 
         // Assert
         Assert.NotNull(result);
@@ -472,7 +472,7 @@ public class FileAnalysisServiceTests
     public void T25_FormatFileSize_TB_FormatsCorrectly()
     {
         // Act
-        var result = _service.FormatFileSize(1024L * 1024 * 1024 * 1024);
+        string result = _service.FormatFileSize(1024L * 1024 * 1024 * 1024);
 
         // Assert
         Assert.Equal("1.00 TB", result);

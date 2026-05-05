@@ -1,10 +1,10 @@
-﻿using System.Windows;
-using FileVault.Core.Scanning;
+﻿using FileVault.Core.Scanning;
 using FileVault.Core.Services;
 using FileVault.Data.Context;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using System.Windows;
 
 namespace FileVault.Desktop;
 
@@ -21,19 +21,19 @@ public partial class App : Application
         base.OnStartup(e);
 
         // Build the dependency injection container
-        var services = new ServiceCollection();
+        ServiceCollection services = new();
         ConfigureServices(services);
         _serviceProvider = services.BuildServiceProvider();
 
         // Ensure the SQLite database exists (creates it on first run)
-        using (var scope = _serviceProvider.CreateScope())
+        using (IServiceScope scope = _serviceProvider.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<FileVaultContext>();
-            db.Database.EnsureCreated();
+            FileVaultContext db = scope.ServiceProvider.GetRequiredService<FileVaultContext>();
+            _ = db.Database.EnsureCreated();
         }
 
         // Create and show the main window with injected ViewModel
-        var mainWindow = new MainWindow
+        MainWindow mainWindow = new()
         {
             DataContext = _serviceProvider.GetRequiredService<MainWindowViewModel>()
         };
@@ -43,22 +43,22 @@ public partial class App : Application
     private static void ConfigureServices(IServiceCollection services)
     {
         // Register DbContext
-        services.AddDbContext<FileVaultContext>();
+        _ = services.AddDbContext<FileVaultContext>();
 
         // Register Repositories
-        services.AddScoped<IFileEntryRepository, FileEntryRepository>();
-        services.AddScoped<IScanJobRepository, ScanJobRepository>();
+        _ = services.AddScoped<IFileEntryRepository, FileEntryRepository>();
+        _ = services.AddScoped<IScanJobRepository, ScanJobRepository>();
 
         // Register Services
-        services.AddScoped<IFileScanner, FileScanner>();
-        services.AddScoped<IDuplicateDetectionService, DuplicateDetectionService>();
-        services.AddScoped<IFileOpenService, FileOpenService>();
-        services.AddScoped<IFileAnalysisService, FileAnalysisService>();
-        services.AddScoped<IFilterService, FilterService>();
-        services.AddScoped<IExportService, ExportService>();
+        _ = services.AddScoped<IFileScanner, FileScanner>();
+        _ = services.AddScoped<IDuplicateDetectionService, DuplicateDetectionService>();
+        _ = services.AddScoped<IFileOpenService, FileOpenService>();
+        _ = services.AddScoped<IFileAnalysisService, FileAnalysisService>();
+        _ = services.AddScoped<IFilterService, FilterService>();
+        _ = services.AddScoped<IExportService, ExportService>();
 
         // Register ViewModels
-        services.AddScoped<MainWindowViewModel>();
+        _ = services.AddScoped<MainWindowViewModel>();
     }
 
     protected override void OnExit(ExitEventArgs e)

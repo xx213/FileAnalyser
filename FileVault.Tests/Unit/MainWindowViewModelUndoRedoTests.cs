@@ -4,7 +4,6 @@ using FileVault.Data.Models;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Moq;
-using Xunit;
 
 namespace FileVault.Tests.Unit;
 
@@ -29,21 +28,21 @@ public class MainWindowViewModelUndoRedoTests
 
     private static FileEntry MakeFile(string name = "a.txt", long size = 100) => new()
     {
-        Id            = name.GetHashCode(),
-        FileName      = name,
-        FullPath      = $@"C:\Dir\{name}",
+        Id = name.GetHashCode(),
+        FileName = name,
+        FullPath = $@"C:\Dir\{name}",
         DirectoryPath = @"C:\Dir",
-        FileType      = ".txt",
-        SizeBytes     = size,
-        LastModified  = DateTime.UtcNow
+        FileType = ".txt",
+        SizeBytes = size,
+        LastModified = DateTime.UtcNow
     };
 
     private static DuplicateGroup MakeGroup(params FileEntry[] files) => new()
     {
-        FileHash      = string.Join("+", files.Select(f => f.FileName)),
+        FileHash = string.Join("+", files.Select(f => f.FileName)),
         FileSizeBytes = files[0].SizeBytes,
-        Files         = files.ToList(),
-        OriginalFile  = files[0]
+        Files = files.ToList(),
+        OriginalFile = files[0]
     };
 
     // Helper: add file + group to vm collections
@@ -51,7 +50,9 @@ public class MainWindowViewModelUndoRedoTests
     {
         vm.AddFileResult(file);
         if (!vm.DuplicateGroups.Contains(group))
+        {
             vm.DuplicateGroups.Add(group);
+        }
     }
 
     // ── Command presence ─────────────────────────────────────────────────────
@@ -59,14 +60,14 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDeleteCommand_IsNotNull()
     {
-        var vm = CreateVm();
+        MainWindowViewModel vm = CreateVm();
         Assert.NotNull(vm.UndoDeleteCommand);
     }
 
     [Fact]
     public void RedoDeleteCommand_IsNotNull()
     {
-        var vm = CreateVm();
+        MainWindowViewModel vm = CreateVm();
         Assert.NotNull(vm.RedoDeleteCommand);
     }
 
@@ -75,28 +76,28 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void CanUndo_IsFalse_OnStartup()
     {
-        var vm = CreateVm();
+        MainWindowViewModel vm = CreateVm();
         Assert.False(vm.CanUndo);
     }
 
     [Fact]
     public void CanRedo_IsFalse_OnStartup()
     {
-        var vm = CreateVm();
+        MainWindowViewModel vm = CreateVm();
         Assert.False(vm.CanRedo);
     }
 
     [Fact]
     public void UndoDeleteCommand_CannotExecute_OnStartup()
     {
-        var vm = CreateVm();
+        MainWindowViewModel vm = CreateVm();
         Assert.False(vm.UndoDeleteCommand.CanExecute(null));
     }
 
     [Fact]
     public void RedoDeleteCommand_CannotExecute_OnStartup()
     {
-        var vm = CreateVm();
+        MainWindowViewModel vm = CreateVm();
         Assert.False(vm.RedoDeleteCommand.CanExecute(null));
     }
 
@@ -107,9 +108,9 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void DeleteFile_NonExistent_RemovesEntryFromFileResults()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
-        var grp  = MakeGroup(MakeFile("orig.txt"), file);
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
+        DuplicateGroup grp = MakeGroup(MakeFile("orig.txt"), file);
         AddToVm(vm, file, grp);
 
         vm.DeleteFile(file.FullPath);
@@ -120,8 +121,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void DeleteFile_SetsCanUndo_True()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
 
         vm.DeleteFile(file.FullPath);
@@ -132,8 +133,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void DeleteFile_SetsCanRedo_False()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
 
         vm.DeleteFile(file.FullPath);
@@ -144,8 +145,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void DeleteFile_StatusMessage_ContainsUndo()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("target.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("target.txt");
         vm.AddFileResult(file);
 
         vm.DeleteFile(file.FullPath);
@@ -156,10 +157,10 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void DeleteFile_GroupDropsBelowTwo_RemovesGroup()
     {
-        var vm     = CreateVm();
-        var orig   = MakeFile("orig.txt");
-        var dup    = MakeFile("dup.txt");
-        var group  = MakeGroup(orig, dup);
+        MainWindowViewModel vm = CreateVm();
+        FileEntry orig = MakeFile("orig.txt");
+        FileEntry dup = MakeFile("dup.txt");
+        DuplicateGroup group = MakeGroup(orig, dup);
         vm.AddFileResult(orig);
         vm.AddFileResult(dup);
         vm.DuplicateGroups.Add(group);
@@ -174,8 +175,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDelete_RestoresEntryToFileResults()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
@@ -187,10 +188,10 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDelete_RestoresRemovedDuplicateGroup()
     {
-        var vm   = CreateVm();
-        var orig = MakeFile("orig.txt");
-        var dup  = MakeFile("dup.txt");
-        var grp  = MakeGroup(orig, dup);
+        MainWindowViewModel vm = CreateVm();
+        FileEntry orig = MakeFile("orig.txt");
+        FileEntry dup = MakeFile("dup.txt");
+        DuplicateGroup grp = MakeGroup(orig, dup);
         vm.AddFileResult(orig);
         vm.AddFileResult(dup);
         vm.DuplicateGroups.Add(grp);
@@ -200,15 +201,15 @@ public class MainWindowViewModelUndoRedoTests
 
         vm.UndoDelete();
 
-        Assert.Single(vm.DuplicateGroups);
+        _ = Assert.Single(vm.DuplicateGroups);
         Assert.Contains(grp.Files, f => f.FullPath == dup.FullPath);
     }
 
     [Fact]
     public void UndoDelete_SetsCanRedo_True()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
@@ -220,8 +221,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDelete_SetsCanUndo_FalseWhenStackEmpty()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
@@ -233,8 +234,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDelete_StatusMessage_ContainsRestoredFilename()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("target.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("target.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
 
@@ -246,10 +247,10 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDelete_RestoresEntryAtOriginalIndex()
     {
-        var vm = CreateVm();
-        var f0 = MakeFile("file0.txt");
-        var f1 = MakeFile("file1.txt");
-        var f2 = MakeFile("file2.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry f0 = MakeFile("file0.txt");
+        FileEntry f1 = MakeFile("file1.txt");
+        FileEntry f2 = MakeFile("file2.txt");
         vm.AddFileResult(f0);
         vm.AddFileResult(f1);
         vm.AddFileResult(f2);
@@ -264,10 +265,10 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDelete_UpdatesTotals()
     {
-        var vm   = CreateVm();
-        var orig = MakeFile("orig.txt");
-        var dup  = MakeFile("dup.txt");
-        var grp  = MakeGroup(orig, dup);
+        MainWindowViewModel vm = CreateVm();
+        FileEntry orig = MakeFile("orig.txt");
+        FileEntry dup = MakeFile("dup.txt");
+        DuplicateGroup grp = MakeGroup(orig, dup);
         vm.AddFileResult(orig);
         vm.AddFileResult(dup);
         vm.DuplicateGroups.Add(grp);
@@ -283,8 +284,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void RedoDelete_RemovesEntryAgain()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
@@ -297,8 +298,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void RedoDelete_SetsCanUndo_True()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
@@ -311,8 +312,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void RedoDelete_SetsCanRedo_FalseWhenStackEmpty()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("dup.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("dup.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
@@ -325,8 +326,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void RedoDelete_StatusMessage_ContainsFilename()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("target.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("target.txt");
         vm.AddFileResult(file);
         vm.DeleteFile(file.FullPath);
         vm.UndoDelete();
@@ -341,9 +342,9 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void MultipleDeletes_CanUndoAll()
     {
-        var vm = CreateVm();
-        var f1 = MakeFile("a.txt");
-        var f2 = MakeFile("b.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry f1 = MakeFile("a.txt");
+        FileEntry f2 = MakeFile("b.txt");
         vm.AddFileResult(f1);
         vm.AddFileResult(f2);
 
@@ -360,9 +361,9 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void NewDelete_ClearsRedoStack()
     {
-        var vm = CreateVm();
-        var f1 = MakeFile("a.txt");
-        var f2 = MakeFile("b.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry f1 = MakeFile("a.txt");
+        FileEntry f2 = MakeFile("b.txt");
         vm.AddFileResult(f1);
         vm.AddFileResult(f2);
 
@@ -376,8 +377,8 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void UndoDelete_WhenStackEmpty_DoesNothing()
     {
-        var vm = CreateVm();
-        var before = vm.FileResults.Count;
+        MainWindowViewModel vm = CreateVm();
+        int before = vm.FileResults.Count;
 
         vm.UndoDelete(); // should be a no-op
 
@@ -387,13 +388,13 @@ public class MainWindowViewModelUndoRedoTests
     [Fact]
     public void RedoDelete_WhenStackEmpty_DoesNothing()
     {
-        var vm   = CreateVm();
-        var file = MakeFile("a.txt");
+        MainWindowViewModel vm = CreateVm();
+        FileEntry file = MakeFile("a.txt");
         vm.AddFileResult(file);
 
         vm.RedoDelete(); // should be a no-op
 
-        Assert.Single(vm.FileResults);
+        _ = Assert.Single(vm.FileResults);
     }
 }
 

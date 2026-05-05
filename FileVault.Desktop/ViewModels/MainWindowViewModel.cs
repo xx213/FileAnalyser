@@ -1,13 +1,13 @@
-using System;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.IO;
-using System.Windows.Input;
 using FileVault.Core.Scanning;
 using FileVault.Core.Services;
 using FileVault.Data.Models;
 using FileVault.Data.Repositories;
 using Microsoft.VisualBasic.FileIO;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Windows.Forms;
+using System.Windows.Input;
 
 namespace FileVault.Desktop.ViewModels;
 
@@ -38,9 +38,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private bool _showAdvancedStatistics = false;
     private DuplicateDetectionOptions _duplicateDetectionOptions = new();
     private FileStatistics _fileStatistics = new();
-    private Dictionary<string, FileTypeStatistics> _fileTypeStatistics = new();
-    private Dictionary<string, SizeRangeStatistics> _sizeRangeStatistics = new();
-    private ObservableCollection<FileEntry> _largestFiles = new();
+    private Dictionary<string, FileTypeStatistics> _fileTypeStatistics = [];
+    private Dictionary<string, SizeRangeStatistics> _sizeRangeStatistics = [];
+    private ObservableCollection<FileEntry> _largestFiles = [];
     private string? _nameFilter;
     private string? _extensionFilter;
     private long _minSizeFilter = 0;
@@ -49,12 +49,12 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private DateTime? _toDate;
     private bool _cloudFilesOnly = false;
     private bool _localFilesOnly = false;
-    private ObservableCollection<FileEntry> _filteredResults = new();
+    private ObservableCollection<FileEntry> _filteredResults = [];
     private string _filterSummary = "No filters applied";
     private string _databaseInfo = "Database: SQLite (FileVault.db)";
-private ObservableCollection<FileEntryViewModel> _fileResults = new();
-    private ObservableCollection<DuplicateGroup> _duplicateGroups = new();
-    private ObservableCollection<FileEntry> _originalFiles = new();
+    private ObservableCollection<FileEntryViewModel> _fileResults = [];
+    private ObservableCollection<DuplicateGroup> _duplicateGroups = [];
+    private ObservableCollection<FileEntry> _originalFiles = [];
     private readonly HashSet<string> _keptFilePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stack<DeleteAction> _undoStack = new();
     private readonly Stack<DeleteAction> _redoStack = new();
@@ -75,6 +75,25 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
                 OnPropertyChanged(nameof(FolderPath));
                 ((RelayCommand)StartScanCommand).RaiseCanExecuteChanged();
             }
+        }
+    }
+
+    /// <summary>
+    /// Gets a summary of the current duplicate detection stage results.
+    /// </summary>
+    public string DuplicateDetectionStageSummary
+    {
+        get
+        {
+            if (DuplicateGroups.Count == 0)
+            {
+                return "No duplicate stage results yet";
+            }
+
+            int candidateCount = DuplicateGroups.Count(g => g.IsQuickPrefilterCandidate && !g.IsFullyConfirmed);
+            int confirmedCount = DuplicateGroups.Count(g => g.IsFullyConfirmed);
+
+            return $"Step 1 candidates: {candidateCount} | Step 2 confirmed: {confirmedCount}";
         }
     }
 
@@ -239,14 +258,11 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             const long mb = kb * 1024;
             const long gb = mb * 1024;
 
-            if (TotalWastedSpaceBytes >= gb)
-                return $"{TotalWastedSpaceBytes / (double)gb:F2} GB";
-            if (TotalWastedSpaceBytes >= mb)
-                return $"{TotalWastedSpaceBytes / (double)mb:F2} MB";
-            if (TotalWastedSpaceBytes >= kb)
-                return $"{TotalWastedSpaceBytes / (double)kb:F2} KB";
-
-            return $"{TotalWastedSpaceBytes} Bytes";
+            return TotalWastedSpaceBytes >= gb
+                ? $"{TotalWastedSpaceBytes / (double)gb:F2} GB"
+                : TotalWastedSpaceBytes >= mb
+                ? $"{TotalWastedSpaceBytes / (double)mb:F2} MB"
+                : TotalWastedSpaceBytes >= kb ? $"{TotalWastedSpaceBytes / (double)kb:F2} KB" : $"{TotalWastedSpaceBytes} Bytes";
         }
     }
 
@@ -574,6 +590,16 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     public ICommand DetectDuplicatesCommand { get; }
 
     /// <summary>
+    /// Gets the command to run Step 1 quick identify / prefilter duplicate detection.
+    /// </summary>
+    public ICommand QuickIdentifyDuplicatesCommand { get; }
+
+    /// <summary>
+    /// Gets the command to run Step 2 full duplicate confirmation.
+    /// </summary>
+    public ICommand ConfirmDuplicatesCommand { get; }
+
+    /// <summary>
     /// Gets the command to apply filters to file results.
     /// </summary>
     public ICommand ApplyFiltersCommand { get; }
@@ -638,6 +664,11 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     public ICommand ExportOriginalsCommand { get; }
 
     /// <summary>
+    /// Gets the command to export a deduplicated library containing unique files and identified originals.
+    /// </summary>
+    public ICommand ExportDeduplicatedLibraryCommand { get; }
+
+    /// <summary>
     /// Gets the command to undo the last delete operation.
     /// Restores the deleted file entry and any removed duplicate groups in memory.
     /// </summary>
@@ -697,10 +728,14 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         StartScanCommand = new RelayCommand(async () => await StartScanAsync(), CanStartScan);
         CancelScanCommand = new RelayCommand(CancelScan, () => IsScanning);
         DetectDuplicatesCommand = new RelayCommand(async () => await DetectDuplicatesAsync(), () => FileResults.Count > 0 && !IsScanning);
+        QuickIdentifyDuplicatesCommand = new RelayCommand(async () => await QuickIdentifyDuplicatesAsync(), () => FileResults.Count > 0 && !IsScanning);
+        ConfirmDuplicatesCommand = new RelayCommand(async () => await ConfirmDuplicatesAsync(), () => FileResults.Count > 0 && !IsScanning);
 
         _fileResults.CollectionChanged += (_, _) =>
         {
             ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)QuickIdentifyDuplicatesCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)ConfirmDuplicatesCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ApplyFiltersCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ExportCsvCommand).RaiseCanExecuteChanged();
@@ -711,6 +746,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         {
             ((RelayCommand)ExportDuplicatesJsonCommand).RaiseCanExecuteChanged();
             ((RelayCommand)KeepAllOriginalsCommand).RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(DuplicateDetectionStageSummary));
         };
         _originalFiles.CollectionChanged += (_, _) => ((RelayCommand)KeepAllOriginalsCommand).RaiseCanExecuteChanged();
         ToggleAdvancedOptionsCommand = new RelayCommand(() => ShowAdvancedDuplicateOptions = !ShowAdvancedDuplicateOptions);
@@ -720,19 +756,19 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         ClearResultsCommand = new RelayCommand(ClearResults, () => FileResults.Count > 0 && !IsScanning);
 
         OpenFileCommand = new RelayCommand(
-            param => { if (param is string path) OpenFile(path); },
+            param => { if (param is string path) { OpenFile(path); } },
             () => true);
 
         OpenFolderCommand = new RelayCommand(
-            param => { if (param is string path) OpenFileFolder(path); },
+            param => { if (param is string path) { OpenFileFolder(path); } },
             () => true);
 
         KeepFileCommand = new RelayCommand(
-            param => { if (param is string path) KeepFile(path); },
+            param => { if (param is string path) { KeepFile(path); } },
             () => true);
 
         DeleteFileCommand = new RelayCommand(
-            param => { if (param is string path) DeleteFile(path); },
+            param => { if (param is string path) { DeleteFile(path); } },
             () => true);
 
         UndoDeleteCommand = new RelayCommand(UndoDelete, () => CanUndo);
@@ -755,6 +791,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             () => OriginalFiles.Count > 0 && !IsScanning);
 
         ExportOriginalsCommand = new RelayCommand(async () => await ExportOriginalsAsync(), () => DuplicateGroups.Count > 0 && !IsScanning);
+        ExportDeduplicatedLibraryCommand = new RelayCommand(async () => await ExportDeduplicatedLibraryAsync(), () => FileResults.Count > 0 && !IsScanning);
     }
 
     /// <summary>
@@ -764,14 +801,59 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     {
         try
         {
-            var dbPath = Path.Combine(AppContext.BaseDirectory, "FileVault.db");
-            var dbExists = File.Exists(dbPath);
-            var dbStatus = dbExists ? "✓ Connected" : "○ Not Yet Created";
+            string dbPath = Path.Combine(AppContext.BaseDirectory, "FileVault.db");
+            bool dbExists = File.Exists(dbPath);
+            string dbStatus = dbExists ? "✓ Connected" : "○ Not Yet Created";
             DatabaseInfo = $"Database: SQLite ({dbStatus}) - FileVault.db";
         }
         catch
         {
             DatabaseInfo = "Database: SQLite - FileVault.db";
+        }
+    }
+
+    /// <summary>
+    /// Exports a deduplicated library to a selected folder, including unique files and identified originals.
+    /// </summary>
+    internal async Task ExportDeduplicatedLibraryAsync()
+    {
+        if (FileResults.Count == 0)
+        {
+            StatusMessage = "No files available to export.";
+            return;
+        }
+
+        string? destination = BrowseForFolder();
+        if (string.IsNullOrWhiteSpace(destination) || !Directory.Exists(destination))
+        {
+            StatusMessage = "Invalid destination folder.";
+            return;
+        }
+
+        StatusMessage = "Exporting deduplicated library...";
+        ScanProgress = 0;
+        Progress<int> progress = new(p =>
+        {
+            ScanProgress = p;
+            StatusMessage = $"Exporting deduplicated library... {p}%";
+        });
+
+        try
+        {
+            await _exportService.ExportDeduplicatedLibraryToFolderAsync(
+                FileResults.Select(f => f.Model),
+                DuplicateGroups,
+                FolderPath,
+                destination,
+                progress);
+
+            StatusMessage = $"Export complete: deduplicated library copied to {destination}";
+            ScanProgress = 100;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error exporting deduplicated library: {ex.Message}";
+            ScanProgress = 0;
         }
     }
 
@@ -782,7 +864,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     {
         try
         {
-            var folderPath = BrowseForFolder();
+            string? folderPath = BrowseForFolder();
 
             if (!string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
             {
@@ -803,14 +885,16 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// <summary>
     /// Opens the native Windows folder picker dialog.
     /// </summary>
-    private string? BrowseForFolder()
+    protected virtual string? BrowseForFolder()
     {
         try
         {
             // Use Windows Forms FolderBrowserDialog - native Windows folder explorer
-            var folderBrowserDialog = new System.Windows.Forms.FolderBrowserDialog();
-            folderBrowserDialog.Description = "Select a folder to scan for files";
-            folderBrowserDialog.ShowNewFolderButton = false;
+            FolderBrowserDialog folderBrowserDialog = new()
+            {
+                Description = "Select a folder to scan for files",
+                ShowNewFolderButton = false
+            };
 
             if (folderBrowserDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
@@ -858,7 +942,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         _scanCancellationTokenSource = new CancellationTokenSource();
 
         // Create scan job record in DB before starting (DB must exist)
-        var scanJob = new ScanJob
+        ScanJob scanJob = new()
         {
             StartPath = FolderPath,
             Status = "Running",
@@ -880,7 +964,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         {
             StatusMessage = $"Scanning {FolderPath}...";
 
-            var options = new FileScannerOptions
+            FileScannerOptions options = new()
             {
                 IsRecursive = true,
                 DetectCloudFiles = true,
@@ -888,16 +972,16 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             };
 
             // Stream each discovered file straight to the DataGrid via progress callback
-            var progress = new Progress<ScanProgress>(p =>
+            Progress<ScanProgress> progress = new(p =>
             {
                 OnScanProgress(p);
 
                 if (p.LatestFile != null)
                 {
-                    var vm = new FileEntryViewModel(p.LatestFile);
+                    FileEntryViewModel vm = new(p.LatestFile);
                     if (System.Windows.Application.Current?.Dispatcher != null)
                     {
-                        System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
+                        _ = System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
                         {
                             FileResults.Add(vm);
                         });
@@ -909,7 +993,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
                 }
             });
 
-            var files = await _fileScanner.ScanAsync(
+            List<FileEntry> files = await _fileScanner.ScanAsync(
                 FolderPath,
                 options,
                 progress,
@@ -923,11 +1007,13 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             {
                 System.Windows.Application.Current.Dispatcher.Invoke(() =>
                 {
-                    var existing = new HashSet<string>(FileResults.Select(f => f.FullPath));
-                    foreach (var file in files)
+                    HashSet<string> existing = [.. FileResults.Select(f => f.FullPath)];
+                    foreach (FileEntry file in files)
                     {
                         if (!existing.Contains(file.FullPath))
+                        {
                             FileResults.Add(new FileEntryViewModel(file));
+                        }
                     }
                     TotalFilesFound = FileResults.Count;
                     ScanProgress = 100;
@@ -936,10 +1022,12 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             }
             else
             {
-                foreach (var file in files)
+                foreach (FileEntry file in files)
                 {
                     if (!FileResults.Any(f => f.FullPath == file.FullPath))
+                    {
                         FileResults.Add(new FileEntryViewModel(file));
+                    }
                 }
                 TotalFilesFound = files.Count;
                 ScanProgress = 100;
@@ -949,14 +1037,14 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             System.Diagnostics.Debug.WriteLine($"[SCAN] FileResults populated with {FileResults.Count} items");
 
             // Persist to DB and run statistics in a background task
-            var filesToSave = files.ToList();
-            var jobId = scanJob.Id;
+            List<FileEntry> filesToSave = files.ToList();
+            int jobId = scanJob.Id;
             _ = Task.Run(async () =>
             {
                 try
                 {
                     int savedCount = 0;
-                    foreach (var file in filesToSave)
+                    foreach (FileEntry file in filesToSave)
                     {
                         try
                         {
@@ -986,9 +1074,13 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
                     }
 
                     if (System.Windows.Application.Current?.Dispatcher != null)
+                    {
                         System.Windows.Application.Current.Dispatcher.Invoke(InitializeDatabaseInfo);
+                    }
                     else
+                    {
                         InitializeDatabaseInfo();
+                    }
 
                     try
                     {
@@ -1075,6 +1167,57 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     private async Task DetectDuplicatesAsync()
     {
+        await RunDuplicateDetectionAsync(DuplicateDetectionOptions, "Detecting duplicates...");
+    }
+
+    /// <summary>
+    /// Runs Step 1 quick identify / prefilter duplicate detection.
+    /// </summary>
+    internal async Task QuickIdentifyDuplicatesAsync()
+    {
+        DuplicateDetectionOptions options = new()
+        {
+            DetectionMethod = DuplicateDetectionOptions.DetectionMethod,
+            CompareSizeFirst = DuplicateDetectionOptions.CompareSizeFirst,
+            SimilarityThreshold = DuplicateDetectionOptions.SimilarityThreshold,
+            IgnoreCloudFiles = true,
+            FollowSymlinks = DuplicateDetectionOptions.FollowSymlinks,
+            MaxFileSizeToHash = DuplicateDetectionOptions.MaxFileSizeToHash,
+            UseFastHashing = DuplicateDetectionOptions.UseFastHashing,
+            IncludeExtensions = DuplicateDetectionOptions.IncludeExtensions,
+            ExcludeExtensions = DuplicateDetectionOptions.ExcludeExtensions,
+            MinFileSizeBytes = DuplicateDetectionOptions.MinFileSizeBytes,
+            EnableQuickPrefilter = true
+        };
+
+        await RunDuplicateDetectionAsync(options, "Step 1 quick identify...");
+    }
+
+    /// <summary>
+    /// Runs Step 2 full duplicate confirmation.
+    /// </summary>
+    internal async Task ConfirmDuplicatesAsync()
+    {
+        DuplicateDetectionOptions options = new()
+        {
+            DetectionMethod = DuplicateDetectionOptions.DetectionMethod,
+            CompareSizeFirst = DuplicateDetectionOptions.CompareSizeFirst,
+            SimilarityThreshold = DuplicateDetectionOptions.SimilarityThreshold,
+            IgnoreCloudFiles = DuplicateDetectionOptions.IgnoreCloudFiles,
+            FollowSymlinks = DuplicateDetectionOptions.FollowSymlinks,
+            MaxFileSizeToHash = DuplicateDetectionOptions.MaxFileSizeToHash,
+            UseFastHashing = DuplicateDetectionOptions.UseFastHashing,
+            IncludeExtensions = DuplicateDetectionOptions.IncludeExtensions,
+            ExcludeExtensions = DuplicateDetectionOptions.ExcludeExtensions,
+            MinFileSizeBytes = DuplicateDetectionOptions.MinFileSizeBytes,
+            EnableQuickPrefilter = true
+        };
+
+        await RunDuplicateDetectionAsync(options, "Step 2 full identification...");
+    }
+
+    private async Task RunDuplicateDetectionAsync(DuplicateDetectionOptions options, string statusPrefix)
+    {
         if (FileResults.Count == 0)
         {
             StatusMessage = "No files to analyze for duplicates";
@@ -1083,37 +1226,47 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
 
         try
         {
-            StatusMessage = "Detecting duplicates...";
+            StatusMessage = statusPrefix;
             DuplicateGroups.Clear();
             OriginalFiles.Clear();
             TotalDuplicateGroups = 0;
             TotalWastedSpaceBytes = 0;
 
-            foreach (var file in FileResults)
+            foreach (FileEntryViewModel file in FileResults)
+            {
                 file.ResetDuplicateState();
+            }
 
-            var progress = new Progress<int>(p =>
+            Progress<int> progress = new(p =>
             {
                 ScanProgress = p;
-                StatusMessage = $"Detecting duplicates... {p}%";
+                StatusMessage = $"{statusPrefix} {p}%";
             });
 
-            var duplicates = await _duplicateDetectionService.DetectDuplicatesAsync(
+            List<DuplicateGroup> duplicates = await _duplicateDetectionService.DetectDuplicatesAsync(
                 FileResults.Select(f => f.Model).ToList(),
-                DuplicateDetectionOptions,
+                options,
                 progress);
 
-            foreach (var group in duplicates)
+            foreach (DuplicateGroup group in duplicates)
             {
                 DuplicateGroups.Add(group);
 
-                foreach (var file in group.Files)
+                foreach (FileEntry file in group.Files)
                 {
-                    var fileVm = FileResults.FirstOrDefault(f => string.Equals(f.FullPath, file.FullPath, StringComparison.OrdinalIgnoreCase));
+                    FileEntryViewModel? fileVm = FileResults.FirstOrDefault(f => string.Equals(f.FullPath, file.FullPath, StringComparison.OrdinalIgnoreCase));
                     if (fileVm == null)
+                    {
                         continue;
+                    }
 
                     fileVm.HasDuplicates = true;
+
+                    if (group.IsQuickPrefilterCandidate && !group.IsFullyConfirmed)
+                    {
+                        fileVm.IsCandidateDuplicate = true;
+                        continue;
+                    }
 
                     if (group.OriginalFile != null && string.Equals(group.OriginalFile.FullPath, file.FullPath, StringComparison.OrdinalIgnoreCase))
                     {
@@ -1140,8 +1293,8 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             TotalDuplicateGroups = duplicates.Count;
             TotalWastedSpaceBytes = duplicates.Sum(g => g.WastedSpaceBytes);
 
-            var stats = _duplicateDetectionService.GetDuplicateStatistics(duplicates);
-            StatusMessage = $"Found {stats.TotalDuplicateGroups} duplicate groups, wasting {stats.FormattedWastedSpace}";
+            DuplicateStatistics stats = _duplicateDetectionService.GetDuplicateStatistics(duplicates);
+            StatusMessage = $"{statusPrefix} complete: Found {stats.TotalDuplicateGroups} duplicate groups, wasting {stats.FormattedWastedSpace}";
             ScanProgress = 100;
         }
         catch (Exception ex)
@@ -1156,7 +1309,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     public async Task AnalyzeStatisticsAsync(IEnumerable<FileEntry>? files = null, CancellationToken cancellationToken = default)
     {
-        var filesToAnalyze = files?.ToList() ?? FileResults.Select(f => f.Model).ToList();
+        List<FileEntry> filesToAnalyze = files?.ToList() ?? FileResults.Select(f => f.Model).ToList();
 
         if (filesToAnalyze.Count == 0)
         {
@@ -1168,14 +1321,14 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         {
             StatusMessage = "Analyzing file statistics...";
 
-            var progress = new Progress<int>(p =>
+            Progress<int> progress = new(p =>
             {
                 ScanProgress = p;
                 StatusMessage = $"Analyzing statistics... {p}%";
             });
 
             // Run main analysis
-            var statistics = await _fileAnalysisService.AnalyzeFilesAsync(
+            FileStatistics statistics = await _fileAnalysisService.AnalyzeFilesAsync(
                 filesToAnalyze,
                 progress,
                 cancellationToken);
@@ -1183,19 +1336,19 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             FileStatistics = statistics;
 
             // Get type statistics
-            var typeStats = await _fileAnalysisService.GetStatisticsByTypeAsync(
+            Dictionary<string, FileTypeStatistics> typeStats = await _fileAnalysisService.GetStatisticsByTypeAsync(
                 filesToAnalyze,
                 cancellationToken);
             FileTypeStatistics = typeStats;
 
             // Get size ranges
-            var sizeRanges = _fileAnalysisService.GetSizeRanges(filesToAnalyze);
+            Dictionary<string, SizeRangeStatistics> sizeRanges = _fileAnalysisService.GetSizeRanges(filesToAnalyze);
             SizeRangeStatistics = sizeRanges;
 
             // Get largest files
-            var largest = _fileAnalysisService.GetLargestFiles(filesToAnalyze, 10);
+            List<FileEntry> largest = _fileAnalysisService.GetLargestFiles(filesToAnalyze, 10);
             LargestFiles.Clear();
-            foreach (var file in largest)
+            foreach (FileEntry file in largest)
             {
                 LargestFiles.Add(file);
             }
@@ -1233,20 +1386,20 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             StatusMessage = "Applying filters...";
             ScanProgress = 0;
 
-            var filesToFilter = files?.ToList() ?? FileResults.Select(f => f.Model).ToList();
+            List<FileEntry> filesToFilter = files?.ToList() ?? FileResults.Select(f => f.Model).ToList();
 
-            var progress = new Progress<int>(p =>
+            Progress<int> progress = new(p =>
             {
                 ScanProgress = p;
                 StatusMessage = $"Applying filters... {p}%";
             });
 
-            var criteria = BuildFilterCriteria();
+            FilterCriteria criteria = BuildFilterCriteria();
 
             if (!criteria.HasActiveFilters)
             {
                 FilteredResults.Clear();
-                foreach (var file in filesToFilter)
+                foreach (FileEntry? file in filesToFilter)
                 {
                     FilteredResults.Add(file);
                 }
@@ -1256,21 +1409,21 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
                 return;
             }
 
-            var filtered = await _filterService.ApplyFiltersAsync(
+            List<FileEntry> filtered = await _filterService.ApplyFiltersAsync(
                 filesToFilter,
                 criteria,
                 progress,
                 cancellationToken);
 
             FilteredResults.Clear();
-            foreach (var file in filtered)
+            foreach (FileEntry file in filtered)
             {
                 FilteredResults.Add(file);
             }
 
-            var excludedCount = filesToFilter.Count - filtered.Count;
-            var retentionPercentage = filesToFilter.Count > 0 
-                ? (filtered.Count / (double)filesToFilter.Count) * 100 
+            int excludedCount = filesToFilter.Count - filtered.Count;
+            double retentionPercentage = filesToFilter.Count > 0
+                ? filtered.Count / (double)filesToFilter.Count * 100
                 : 0;
 
             FilterSummary = $"Filtered: {filtered.Count} of {filesToFilter.Count} files ({retentionPercentage:F1}% retained), {excludedCount} excluded";
@@ -1313,7 +1466,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     private FilterCriteria BuildFilterCriteria()
     {
-        var criteria = new FilterCriteria
+        FilterCriteria criteria = new()
         {
             NamePattern = NameFilter,
             MinSizeBytes = MinSizeFilter > 0 ? MinSizeFilter : null,
@@ -1327,7 +1480,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         // Parse extension filter (comma-separated)
         if (!string.IsNullOrWhiteSpace(ExtensionFilter))
         {
-            var extensions = ExtensionFilter
+            List<string> extensions = ExtensionFilter
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(e => e.Trim())
                 .ToList();
@@ -1387,10 +1540,12 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     public void KeepFile(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
+        {
             return;
+        }
 
-        _keptFilePaths.Add(filePath);
-        var fileName = Path.GetFileName(filePath);
+        _ = _keptFilePaths.Add(filePath);
+        string fileName = Path.GetFileName(filePath);
         StatusMessage = $"Keeping: {fileName}";
     }
 
@@ -1405,14 +1560,18 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             return;
         }
 
-        var keptCount = 0;
-        foreach (var file in OriginalFiles)
+        int keptCount = 0;
+        foreach (FileEntry file in OriginalFiles)
         {
             if (string.IsNullOrWhiteSpace(file.FullPath))
+            {
                 continue;
+            }
 
             if (_keptFilePaths.Add(file.FullPath))
+            {
                 keptCount++;
+            }
         }
 
         StatusMessage = keptCount == 1
@@ -1427,37 +1586,47 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     public void DeleteFile(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
+        {
             return;
+        }
 
         try
         {
             // Snapshot state before mutating collections
-            var entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
-            var entryIndex = entry != null ? FileResults.IndexOf(entry) : -1;
+            FileEntryViewModel? entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
+            int entryIndex = entry != null ? FileResults.IndexOf(entry) : -1;
 
-            var affectedGroups = DuplicateGroups
+            List<AffectedGroupSnapshot> affectedGroups = DuplicateGroups
                 .Where(g => g.Files.Any(f => f.FullPath == filePath))
                 .Select(g => new AffectedGroupSnapshot(g, g.Files.ToList()))
                 .ToList();
 
             // Send to Recycle Bin so the user can recover the file if needed
             if (System.IO.File.Exists(filePath))
+            {
                 FileSystem.DeleteFile(filePath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+            }
 
             // Remove from FileResults
             if (entry != null)
-                FileResults.Remove(entry);
+            {
+                _ = FileResults.Remove(entry);
+            }
 
             // Remove from any duplicate group that references this file
-            var groupsToRemove = new List<DuplicateGroup>();
-            foreach (var group in DuplicateGroups)
+            List<DuplicateGroup> groupsToRemove = [];
+            foreach (DuplicateGroup group in DuplicateGroups)
             {
-                group.Files.RemoveAll(f => f.FullPath == filePath);
+                _ = group.Files.RemoveAll(f => f.FullPath == filePath);
                 if (group.Files.Count < 2)
+                {
                     groupsToRemove.Add(group);
+                }
             }
-            foreach (var group in groupsToRemove)
-                DuplicateGroups.Remove(group);
+            foreach (DuplicateGroup group in groupsToRemove)
+            {
+                _ = DuplicateGroups.Remove(group);
+            }
 
             TotalDuplicateGroups = DuplicateGroups.Count;
             TotalWastedSpaceBytes = DuplicateGroups.Sum(g => g.WastedSpaceBytes);
@@ -1473,7 +1642,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
                 ((RelayCommand)RedoDeleteCommand).RaiseCanExecuteChanged();
             }
 
-            var fileName = Path.GetFileName(filePath);
+            string fileName = Path.GetFileName(filePath);
             StatusMessage = $"Deleted: {fileName} (Ctrl+Z to undo)";
         }
         catch (Exception ex)
@@ -1488,23 +1657,30 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     public void UndoDelete()
     {
-        if (_undoStack.Count == 0) return;
+        if (_undoStack.Count == 0)
+        {
+            return;
+        }
 
-        var action = _undoStack.Pop();
+        DeleteAction action = _undoStack.Pop();
 
         // Restore FileEntry at its original index
-        var insertAt = Math.Min(action.OriginalIndex, FileResults.Count);
+        int insertAt = Math.Min(action.OriginalIndex, FileResults.Count);
         FileResults.Insert(insertAt, action.DeletedEntry);
 
         // Restore duplicate groups
-        foreach (var snapshot in action.AffectedGroups)
+        foreach (AffectedGroupSnapshot snapshot in action.AffectedGroups)
         {
             snapshot.Group.Files.Clear();
-            foreach (var f in snapshot.OriginalFiles)
+            foreach (FileEntry f in snapshot.OriginalFiles)
+            {
                 snapshot.Group.Files.Add(f);
+            }
 
             if (!DuplicateGroups.Contains(snapshot.Group))
+            {
                 DuplicateGroups.Add(snapshot.Group);
+            }
         }
 
         TotalDuplicateGroups = DuplicateGroups.Count;
@@ -1516,7 +1692,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         ((RelayCommand)UndoDeleteCommand).RaiseCanExecuteChanged();
         ((RelayCommand)RedoDeleteCommand).RaiseCanExecuteChanged();
 
-        var fileName = Path.GetFileName(action.DeletedEntry.FullPath);
+        string fileName = Path.GetFileName(action.DeletedEntry.FullPath);
         StatusMessage = $"Undo: restored {fileName}";
     }
 
@@ -1526,26 +1702,35 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     public void RedoDelete()
     {
-        if (_redoStack.Count == 0) return;
+        if (_redoStack.Count == 0)
+        {
+            return;
+        }
 
-        var action = _redoStack.Pop();
-        var filePath = action.DeletedEntry.FullPath;
+        DeleteAction action = _redoStack.Pop();
+        string filePath = action.DeletedEntry.FullPath;
 
         // Remove from FileResults
-        var entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
+        FileEntryViewModel? entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
         if (entry != null)
-            FileResults.Remove(entry);
+        {
+            _ = FileResults.Remove(entry);
+        }
 
         // Mutate groups and remove any that drop below 2 files
-        var groupsToRemove = new List<DuplicateGroup>();
-        foreach (var group in DuplicateGroups)
+        List<DuplicateGroup> groupsToRemove = [];
+        foreach (DuplicateGroup group in DuplicateGroups)
         {
-            group.Files.RemoveAll(f => f.FullPath == filePath);
+            _ = group.Files.RemoveAll(f => f.FullPath == filePath);
             if (group.Files.Count < 2)
+            {
                 groupsToRemove.Add(group);
+            }
         }
-        foreach (var group in groupsToRemove)
-            DuplicateGroups.Remove(group);
+        foreach (DuplicateGroup group in groupsToRemove)
+        {
+            _ = DuplicateGroups.Remove(group);
+        }
 
         TotalDuplicateGroups = DuplicateGroups.Count;
         TotalWastedSpaceBytes = DuplicateGroups.Sum(g => g.WastedSpaceBytes);
@@ -1556,7 +1741,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
         ((RelayCommand)UndoDeleteCommand).RaiseCanExecuteChanged();
         ((RelayCommand)RedoDeleteCommand).RaiseCanExecuteChanged();
 
-        var fileName = Path.GetFileName(filePath);
+        string fileName = Path.GetFileName(filePath);
         StatusMessage = $"Redo: deleted {fileName}";
     }
 
@@ -1587,10 +1772,16 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     public async Task ExportCsvAsync()
     {
-        if (FileResults.Count == 0) return;
+        if (FileResults.Count == 0)
+        {
+            return;
+        }
 
-        var path = PromptSaveFilePath("CSV Files (*.csv)|*.csv", "FileVault-Export.csv");
-        if (string.IsNullOrEmpty(path)) return;
+        string? path = PromptSaveFilePath("CSV Files (*.csv)|*.csv", "FileVault-Export.csv");
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
 
         try
         {
@@ -1609,10 +1800,16 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     public async Task ExportJsonAsync()
     {
-        if (FileResults.Count == 0) return;
+        if (FileResults.Count == 0)
+        {
+            return;
+        }
 
-        var path = PromptSaveFilePath("JSON Files (*.json)|*.json", "FileVault-Export.json");
-        if (string.IsNullOrEmpty(path)) return;
+        string? path = PromptSaveFilePath("JSON Files (*.json)|*.json", "FileVault-Export.json");
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
 
         try
         {
@@ -1631,10 +1828,16 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     public async Task ExportDuplicatesJsonAsync()
     {
-        if (DuplicateGroups.Count == 0) return;
+        if (DuplicateGroups.Count == 0)
+        {
+            return;
+        }
 
-        var path = PromptSaveFilePath("JSON Files (*.json)|*.json", "FileVault-Duplicates.json");
-        if (string.IsNullOrEmpty(path)) return;
+        string? path = PromptSaveFilePath("JSON Files (*.json)|*.json", "FileVault-Duplicates.json");
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
 
         try
         {
@@ -1659,7 +1862,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
             return;
         }
 
-        var destination = BrowseForFolder();
+        string? destination = BrowseForFolder();
         if (string.IsNullOrWhiteSpace(destination) || !Directory.Exists(destination))
         {
             StatusMessage = "Invalid destination folder.";
@@ -1668,7 +1871,7 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
 
         StatusMessage = "Exporting original files...";
         ScanProgress = 0;
-        var progress = new Progress<int>(p =>
+        Progress<int> progress = new(p =>
         {
             ScanProgress = p;
             StatusMessage = $"Exporting original files... {p}%";
@@ -1696,10 +1899,10 @@ private ObservableCollection<FileEntryViewModel> _fileResults = new();
     /// </summary>
     protected virtual string? PromptSaveFilePath(string filter, string defaultName)
     {
-        var dlg = new Microsoft.Win32.SaveFileDialog
+        Microsoft.Win32.SaveFileDialog dlg = new()
         {
-            Filter     = filter,
-            FileName   = defaultName,
+            Filter = filter,
+            FileName = defaultName,
             DefaultExt = System.IO.Path.GetExtension(defaultName)
         };
         return dlg.ShowDialog() == true ? dlg.FileName : null;

@@ -21,7 +21,19 @@
         </Grid.RowDefinitions>
 
         <!-- Header: Group Info -->
-        <Border Grid.Row="0" Background="#E8F5E9" BorderThickness="0,0,0,1" BorderBrush="#4CAF50" Padding="15">
+        <Border Grid.Row="0" BorderThickness="0,0,0,1" Padding="15">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="#E8F5E9" />
+                    <Setter Property="BorderBrush" Value="#4CAF50" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsQuickPrefilterCandidate}" Value="True">
+                            <Setter Property="Background" Value="#FFF8E1" />
+                            <Setter Property="BorderBrush" Value="#D4A017" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -29,11 +41,46 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Vertical">
-                    <TextBlock Text="Duplicate Group" FontSize="14" FontWeight="Bold" Foreground="#2E7D32" />
-                    <TextBlock Text="{Binding Files.Count, StringFormat=Size: {0} files}" FontSize="11" Foreground="#558B2F" Margin="0,3,0,0" />
+                    <TextBlock FontSize="14" FontWeight="Bold">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="Duplicate Group" />
+                                <Setter Property="Foreground" Value="#2E7D32" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsQuickPrefilterCandidate}" Value="True">
+                                        <Setter Property="Text" Value="Candidate Duplicate Group" />
+                                        <Setter Property="Foreground" Value="#8A6D1D" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding Files.Count, StringFormat=Size: {0} files}" FontSize="11" Margin="0,3,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#558B2F" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsQuickPrefilterCandidate}" Value="True">
+                                        <Setter Property="Foreground" Value="#A67C00" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
 
-                <TextBlock Grid.Column="1" Text="{Binding WastedSpaceBytes, StringFormat=N0}" VerticalAlignment="Center" FontSize="11" Foreground="#558B2F" FontWeight="Bold" />
+                <TextBlock Grid.Column="1" Text="{Binding WastedSpaceBytes, StringFormat=N0}" VerticalAlignment="Center" FontSize="11" FontWeight="Bold">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#558B2F" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsQuickPrefilterCandidate}" Value="True">
+                                    <Setter Property="Foreground" Value="#A67C00" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </Grid>
         </Border>
 

@@ -1,6 +1,5 @@
 using FileVault.Core.Services;
 using FileVault.Data.Models;
-using Xunit;
 
 namespace FileVault.Tests.Services;
 
@@ -17,13 +16,15 @@ public class DuplicateDetectionServiceTests : IDisposable
     {
         _service = new DuplicateDetectionService();
         _testDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(_testDirectory);
+        _ = Directory.CreateDirectory(_testDirectory);
     }
 
     public void Dispose()
     {
         if (Directory.Exists(_testDirectory))
+        {
             Directory.Delete(_testDirectory, true);
+        }
     }
 
     /// <summary>
@@ -33,13 +34,65 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_EmptyCollection_ReturnsEmpty()
     {
         // Arrange
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert
         Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesAsync_QuickPrefilterWithCloudIgnore_ReturnsMetadataCandidatesWithoutFullConfirmation()
+    {
+        FileEntry file1 = CreateFileEntry("cloud1.txt", 100);
+        file1.IsCloudFile = true;
+        FileEntry file2 = CreateFileEntry("cloud2.txt", 100);
+        file2.IsCloudFile = true;
+
+        List<FileEntry> files = [file1, file2];
+
+        DuplicateDetectionOptions options = new()
+        {
+            EnableQuickPrefilter = true,
+            IgnoreCloudFiles = true
+        };
+
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files, options);
+
+        _ = Assert.Single(result);
+        Assert.True(result[0].IsQuickPrefilterCandidate);
+        Assert.False(result[0].IsFullyConfirmed);
+        Assert.Equal(2, result[0].Files.Count);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesAsync_FullIdentification_SetsFullyConfirmed()
+    {
+        string file1 = Path.Combine(_testDirectory, "full1.txt");
+        string file2 = Path.Combine(_testDirectory, "full2.txt");
+        const string content = "full duplicate content";
+        File.WriteAllText(file1, content);
+        File.WriteAllText(file2, content);
+
+        List<FileEntry> files =
+        [
+            new() { FileName = "full1.txt", FullPath = file1, SizeBytes = content.Length, DirectoryPath = _testDirectory },
+            new() { FileName = "full2.txt", FullPath = file2, SizeBytes = content.Length, DirectoryPath = _testDirectory }
+        ];
+
+        DuplicateDetectionOptions options = new()
+        {
+            EnableQuickPrefilter = true,
+            IgnoreCloudFiles = false
+        };
+
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files, options);
+
+        _ = Assert.Single(result);
+        Assert.True(result[0].IsQuickPrefilterCandidate);
+        Assert.True(result[0].IsFullyConfirmed);
     }
 
     /// <summary>
@@ -49,13 +102,13 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_SingleFile_ReturnsEmpty()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             CreateFileEntry("file1.txt")
-        };
+        ];
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert
         Assert.Empty(result);
@@ -68,15 +121,15 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_DifferentSizes_ReturnsEmpty()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             CreateFileEntry("file1.txt", 100),
             CreateFileEntry("file2.txt", 200),
             CreateFileEntry("file3.txt", 300)
-        };
+        ];
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert
         Assert.Empty(result);
@@ -89,20 +142,20 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_SameSizeDifferentContent_ReturnsEmpty()
     {
         // Arrange
-        var file1 = Path.Combine(_testDirectory, "file1.txt");
-        var file2 = Path.Combine(_testDirectory, "file2.txt");
+        string file1 = Path.Combine(_testDirectory, "file1.txt");
+        string file2 = Path.Combine(_testDirectory, "file2.txt");
 
         File.WriteAllText(file1, "Content A");
         File.WriteAllText(file2, "Content B");
 
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new() { FileName = "file1.txt", FullPath = file1, SizeBytes = 9 },
             new() { FileName = "file2.txt", FullPath = file2, SizeBytes = 9 }
-        };
+        ];
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert
         Assert.Empty(result);
@@ -115,24 +168,24 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_TwoIdenticalFiles_ReturnsDuplicate()
     {
         // Arrange
-        var file1 = Path.Combine(_testDirectory, "file1.txt");
-        var file2 = Path.Combine(_testDirectory, "file2.txt");
-        var content = "Identical Content";
+        string file1 = Path.Combine(_testDirectory, "file1.txt");
+        string file2 = Path.Combine(_testDirectory, "file2.txt");
+        string content = "Identical Content";
 
         File.WriteAllText(file1, content);
         File.WriteAllText(file2, content);
 
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new() { FileName = "file1.txt", FullPath = file1, SizeBytes = content.Length },
             new() { FileName = "file2.txt", FullPath = file2, SizeBytes = content.Length }
-        };
+        ];
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert
-        Assert.Single(result);
+        _ = Assert.Single(result);
         Assert.Equal(2, result[0].Files.Count);
         Assert.Equal(content.Length, result[0].FileSizeBytes);
     }
@@ -144,14 +197,14 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_ThreeIdenticalFiles_ReturnsSingleGroup()
     {
         // Arrange
-        var content = "Identical Content";
-        var files = CreateIdenticalFiles(_testDirectory, 3, content);
+        string content = "Identical Content";
+        List<FileEntry> files = CreateIdenticalFiles(_testDirectory, 3, content);
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert
-        Assert.Single(result);
+        _ = Assert.Single(result);
         Assert.Equal(3, result[0].Files.Count);
         Assert.Equal(2, result[0].DuplicateCount); // 3 files = 2 duplicates
     }
@@ -163,23 +216,23 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_MultipleDuplicateGroups_ReturnsMultipleGroups()
     {
         // Arrange
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
 
         // Group 1: 2 identical files (content A)
-        var contentA = "Content A";
+        string contentA = "Content A";
         files.AddRange(CreateIdenticalFiles(_testDirectory, 2, contentA, "groupA_"));
 
         // Group 2: 3 identical files (content B)
-        var contentB = "Content B Different";
+        string contentB = "Content B Different";
         files.AddRange(CreateIdenticalFiles(_testDirectory, 3, contentB, "groupB_"));
 
         // Non-duplicate
-        var fileNoDup = Path.Combine(_testDirectory, "noduplicate.txt");
+        string fileNoDup = Path.Combine(_testDirectory, "noduplicate.txt");
         File.WriteAllText(fileNoDup, "Unique");
         files.Add(new() { FileName = "noduplicate.txt", FullPath = fileNoDup, SizeBytes = 6 });
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert
         Assert.Equal(2, result.Count);
@@ -194,20 +247,20 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_InaccessibleFiles_SkipsGracefully()
     {
         // Arrange
-        var content = "Identical Content";
-        var file1 = Path.Combine(_testDirectory, "file1.txt");
-        var file2 = Path.Combine(_testDirectory, "nonexistent.txt");
+        string content = "Identical Content";
+        string file1 = Path.Combine(_testDirectory, "file1.txt");
+        string file2 = Path.Combine(_testDirectory, "nonexistent.txt");
 
         File.WriteAllText(file1, content);
 
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new() { FileName = "file1.txt", FullPath = file1, SizeBytes = content.Length },
             new() { FileName = "nonexistent.txt", FullPath = file2, SizeBytes = content.Length }
-        };
+        ];
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files);
 
         // Assert - Should not throw, just skip the missing file
         Assert.Empty(result);
@@ -220,16 +273,16 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_WithProgress_ReportsProgress()
     {
         // Arrange
-        var files = CreateIdenticalFiles(_testDirectory, 3, "Content");
-        var progressReports = new List<int>();
-        var progress = new Progress<int>(p => progressReports.Add(p));
+        List<FileEntry> files = CreateIdenticalFiles(_testDirectory, 3, "Content");
+        List<int> progressReports = [];
+        Progress<int> progress = new(p => progressReports.Add(p));
 
         // Act
-        var result = await _service.DetectDuplicatesAsync(files, null, progress);
+        List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files, null, progress);
 
         // Assert
         Assert.NotEmpty(progressReports);
-        Assert.True(progressReports.Any(p => p > 0 && p < 100));
+        Assert.Contains(progressReports, p => p is > 0 and < 100);
         Assert.Contains(100, progressReports); // Should end at 100%
     }
 
@@ -240,12 +293,12 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_WithCancellation_ThrowsOperationCanceledException()
     {
         // Arrange
-        var files = CreateIdenticalFiles(_testDirectory, 10, "Content");
-        var cts = new CancellationTokenSource();
+        List<FileEntry> files = CreateIdenticalFiles(_testDirectory, 10, "Content");
+        CancellationTokenSource cts = new();
         cts.Cancel();
 
         // Act & Assert
-        await Assert.ThrowsAsync<OperationCanceledException>(
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(
             () => _service.DetectDuplicatesAsync(files, null, null, cts.Token)
         );
     }
@@ -257,12 +310,12 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task CalculateFileHashAsync_SameFile_ProducesSameHash()
     {
         // Arrange
-        var filePath = Path.Combine(_testDirectory, "test.txt");
+        string filePath = Path.Combine(_testDirectory, "test.txt");
         File.WriteAllText(filePath, "Test Content");
 
         // Act
-        var hash1 = await _service.CalculateFileHashAsync(filePath);
-        var hash2 = await _service.CalculateFileHashAsync(filePath);
+        string hash1 = await _service.CalculateFileHashAsync(filePath);
+        string hash2 = await _service.CalculateFileHashAsync(filePath);
 
         // Assert
         Assert.Equal(hash1, hash2);
@@ -277,14 +330,14 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task CalculateFileHashAsync_DifferentFiles_ProduceDifferentHashes()
     {
         // Arrange
-        var file1 = Path.Combine(_testDirectory, "file1.txt");
-        var file2 = Path.Combine(_testDirectory, "file2.txt");
+        string file1 = Path.Combine(_testDirectory, "file1.txt");
+        string file2 = Path.Combine(_testDirectory, "file2.txt");
         File.WriteAllText(file1, "Content A");
         File.WriteAllText(file2, "Content B");
 
         // Act
-        var hash1 = await _service.CalculateFileHashAsync(file1);
-        var hash2 = await _service.CalculateFileHashAsync(file2);
+        string hash1 = await _service.CalculateFileHashAsync(file1);
+        string hash2 = await _service.CalculateFileHashAsync(file2);
 
         // Assert
         Assert.NotEqual(hash1, hash2);
@@ -297,10 +350,10 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task CalculateFileHashAsync_NonExistentFile_ThrowsFileNotFoundException()
     {
         // Arrange
-        var filePath = Path.Combine(_testDirectory, "nonexistent.txt");
+        string filePath = Path.Combine(_testDirectory, "nonexistent.txt");
 
         // Act & Assert
-        await Assert.ThrowsAsync<FileNotFoundException>(
+        _ = await Assert.ThrowsAsync<FileNotFoundException>(
             () => _service.CalculateFileHashAsync(filePath)
         );
     }
@@ -312,10 +365,10 @@ public class DuplicateDetectionServiceTests : IDisposable
     public void GetDuplicateStatistics_EmptyGroups_ReturnsZeroStatistics()
     {
         // Arrange
-        var groups = new List<DuplicateGroup>();
+        List<DuplicateGroup> groups = [];
 
         // Act
-        var stats = _service.GetDuplicateStatistics(groups);
+        DuplicateStatistics stats = _service.GetDuplicateStatistics(groups);
 
         // Assert
         Assert.Equal(0, stats.TotalDuplicateGroups);
@@ -331,33 +384,33 @@ public class DuplicateDetectionServiceTests : IDisposable
     public void GetDuplicateStatistics_ValidGroups_ReturnsCorrectStatistics()
     {
         // Arrange
-        var groups = new List<DuplicateGroup>
-        {
+        List<DuplicateGroup> groups =
+        [
             new()
             {
                 FileHash = "hash1",
                 FileSizeBytes = 1000,
-                Files = new List<FileEntry>
-                {
+                Files =
+                [
                     new() { FileName = "file1.txt" },
                     new() { FileName = "file2.txt" },
                     new() { FileName = "file3.txt" }
-                }
+                ]
             },
             new()
             {
                 FileHash = "hash2",
                 FileSizeBytes = 2000,
-                Files = new List<FileEntry>
-                {
+                Files =
+                [
                     new() { FileName = "file4.txt" },
                     new() { FileName = "file5.txt" }
-                }
+                ]
             }
-        };
+        ];
 
         // Act
-        var stats = _service.GetDuplicateStatistics(groups);
+        DuplicateStatistics stats = _service.GetDuplicateStatistics(groups);
 
         // Assert
         Assert.Equal(2, stats.TotalDuplicateGroups);
@@ -377,10 +430,10 @@ public class DuplicateDetectionServiceTests : IDisposable
     public void FormattedWastedSpace_VariousSizes_DisplaysCorrectFormat(long bytes, string expected)
     {
         // Arrange
-        var stats = new DuplicateStatistics { TotalWastedSpaceBytes = bytes };
+        DuplicateStatistics stats = new() { TotalWastedSpaceBytes = bytes };
 
         // Act
-        var formatted = stats.FormattedWastedSpace;
+        string formatted = stats.FormattedWastedSpace;
 
         // Assert
         Assert.Equal(expected, formatted);
@@ -407,23 +460,23 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_MultipleFilesWithSuffixes_IdentifiesShortestBaseNameAsOriginal()
     {
         // Arrange
-        var content = "duplicate content";
-        var fileOriginal = Path.Combine(_testDirectory, "file.txt");
-        var fileCopy = Path.Combine(_testDirectory, "file-copy.txt");
-        var fileAsdf = Path.Combine(_testDirectory, "file-asdf.txt");
+        string content = "duplicate content";
+        string fileOriginal = Path.Combine(_testDirectory, "file.txt");
+        string fileCopy = Path.Combine(_testDirectory, "file-copy.txt");
+        string fileAsdf = Path.Combine(_testDirectory, "file-asdf.txt");
         File.WriteAllText(fileOriginal, content);
         File.WriteAllText(fileCopy, content);
         File.WriteAllText(fileAsdf, content);
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new() { Id = 1, FileName = "file.txt", FullPath = fileOriginal, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = DateTime.UtcNow.AddMinutes(-10) },
             new() { Id = 2, FileName = "file-copy.txt", FullPath = fileCopy, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = DateTime.UtcNow.AddMinutes(-5) },
             new() { Id = 3, FileName = "file-asdf.txt", FullPath = fileAsdf, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = DateTime.UtcNow.AddMinutes(-1) }
-        };
+        ];
         // Act
-        var duplicates = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> duplicates = await _service.DetectDuplicatesAsync(files);
         // Assert
-        Assert.Single(duplicates);
+        _ = Assert.Single(duplicates);
         Assert.NotNull(duplicates[0].OriginalFile);
         Assert.Equal("file.txt", duplicates[0].OriginalFile!.FileName);
         Assert.Equal(3, duplicates[0].Files.Count);
@@ -437,13 +490,13 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_WithDuplicates_SetsOriginalFileForAllGroups()
     {
         // Arrange
-        var files = CreateIdenticalFiles(_testDirectory, 3, "test content");
+        List<FileEntry> files = CreateIdenticalFiles(_testDirectory, 3, "test content");
 
         // Act
-        var duplicates = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> duplicates = await _service.DetectDuplicatesAsync(files);
 
         // Assert
-        Assert.Single(duplicates);
+        _ = Assert.Single(duplicates);
         Assert.True(duplicates[0].HasIdentifiedOriginal);
         Assert.NotNull(duplicates[0].OriginalFile);
     }
@@ -455,10 +508,10 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_WithDuplicates_DuplicateFilesExcludesOriginal()
     {
         // Arrange
-        var file1Path = Path.Combine(_testDirectory, "file1.txt");
-        var file2Path = Path.Combine(_testDirectory, "file2.txt");
-        var file3Path = Path.Combine(_testDirectory, "file3.txt");
-        var file4Path = Path.Combine(_testDirectory, "file4.txt");
+        string file1Path = Path.Combine(_testDirectory, "file1.txt");
+        string file2Path = Path.Combine(_testDirectory, "file2.txt");
+        string file3Path = Path.Combine(_testDirectory, "file3.txt");
+        string file4Path = Path.Combine(_testDirectory, "file4.txt");
         const string content = "content";
 
         File.WriteAllText(file1Path, content);
@@ -466,20 +519,20 @@ public class DuplicateDetectionServiceTests : IDisposable
         File.WriteAllText(file3Path, content);
         File.WriteAllText(file4Path, content);
 
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new() { Id = 1, FileName = "file1.txt", FullPath = file1Path, SizeBytes = content.Length, DirectoryPath = _testDirectory },
             new() { Id = 2, FileName = "file2.txt", FullPath = file2Path, SizeBytes = content.Length, DirectoryPath = _testDirectory },
             new() { Id = 3, FileName = "file3.txt", FullPath = file3Path, SizeBytes = content.Length, DirectoryPath = _testDirectory },
             new() { Id = 4, FileName = "file4.txt", FullPath = file4Path, SizeBytes = content.Length, DirectoryPath = _testDirectory }
-        };
+        ];
 
         // Act
-        var duplicates = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> duplicates = await _service.DetectDuplicatesAsync(files);
 
         // Assert
-        Assert.Single(duplicates);
-        var group = duplicates[0];
+        _ = Assert.Single(duplicates);
+        DuplicateGroup group = duplicates[0];
 
         Assert.Equal(4, group.Files.Count);
         Assert.Equal(3, group.DuplicateFiles.Count);
@@ -493,29 +546,29 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_SameDateFiles_UsesAlphabeticalOrder()
     {
         // Arrange
-        var file1Path = Path.Combine(_testDirectory, "z_file.txt");
-        var file2Path = Path.Combine(_testDirectory, "a_file.txt");
+        string file1Path = Path.Combine(_testDirectory, "z_file.txt");
+        string file2Path = Path.Combine(_testDirectory, "a_file.txt");
         const string content = "content";
 
         File.WriteAllText(file1Path, content);
         File.WriteAllText(file2Path, content);
 
-        var sameTime = DateTime.UtcNow;
+        DateTime sameTime = DateTime.UtcNow;
         File.SetLastWriteTimeUtc(file1Path, sameTime);
         File.SetLastWriteTimeUtc(file2Path, sameTime);
 
         // Create in alphabetical order so a_file is added first to group
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new() { Id = 2, FileName = "a_file.txt", FullPath = file2Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = sameTime },
             new() { Id = 1, FileName = "z_file.txt", FullPath = file1Path, SizeBytes = content.Length, DirectoryPath = _testDirectory, LastModified = sameTime }
-        };
+        ];
 
         // Act
-        var duplicates = await _service.DetectDuplicatesAsync(files);
+        List<DuplicateGroup> duplicates = await _service.DetectDuplicatesAsync(files);
 
         // Assert
-        Assert.Single(duplicates);
+        _ = Assert.Single(duplicates);
         // Original should be a_file since it comes first alphabetically (and both have same date)
         Assert.Equal("a_file.txt", duplicates[0].OriginalFile!.FileName);
     }
@@ -527,17 +580,17 @@ public class DuplicateDetectionServiceTests : IDisposable
     public async Task DetectDuplicatesAsync_MultipleDuplicateGroups_IdentifiesOriginalForEach()
     {
         // Arrange
-        var group1Files = CreateIdenticalFiles(_testDirectory, 2, "content1", "group1_");
-        var group2Files = CreateIdenticalFiles(_testDirectory, 3, "content2", "group2_");
-        var allFiles = group1Files.Concat(group2Files).ToList();
+        List<FileEntry> group1Files = CreateIdenticalFiles(_testDirectory, 2, "content1", "group1_");
+        List<FileEntry> group2Files = CreateIdenticalFiles(_testDirectory, 3, "content2", "group2_");
+        List<FileEntry> allFiles = group1Files.Concat(group2Files).ToList();
 
         // Act
-        var duplicates = await _service.DetectDuplicatesAsync(allFiles);
+        List<DuplicateGroup> duplicates = await _service.DetectDuplicatesAsync(allFiles);
 
         // Assert
         Assert.Equal(2, duplicates.Count);
 
-        foreach (var group in duplicates)
+        foreach (DuplicateGroup group in duplicates)
         {
             Assert.NotNull(group.OriginalFile);
             Assert.True(group.HasIdentifiedOriginal);
@@ -554,11 +607,11 @@ public class DuplicateDetectionServiceTests : IDisposable
         string content,
         string prefix = "")
     {
-        var files = new List<FileEntry>();
+        List<FileEntry> files = [];
 
         for (int i = 0; i < count; i++)
         {
-            var filePath = Path.Combine(directory, $"{prefix}file{i}.txt");
+            string filePath = Path.Combine(directory, $"{prefix}file{i}.txt");
             File.WriteAllText(filePath, content);
             files.Add(new()
             {

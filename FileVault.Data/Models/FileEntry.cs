@@ -44,5 +44,5 @@ public class FileEntry
     public virtual ScanJob ScanJob { get; set; } = null!;
 
     /// <summary>Navigation property: Analysis results for this file.</summary>
-    public virtual ICollection<FileAnalysis> Analyses { get; set; } = new List<FileAnalysis>();
+    public virtual ICollection<FileAnalysis> Analyses { get; set; } = [];
 }

@@ -1,6 +1,5 @@
 using FileVault.Core.Scanning;
 using FileVault.Data.Models;
-using Xunit;
 
 namespace FileVault.Tests.Services;
 
@@ -19,7 +18,7 @@ public class FileScanner_ParallelScanTests
     public void DefaultMaxDegreeOfParallelism_EqualsProcessorCount()
     {
         // Act
-        var options = new ParallelFileScannerOptions();
+        ParallelFileScannerOptions options = new();
 
         // Assert
         Assert.Equal(Environment.ProcessorCount, options.MaxDegreeOfParallelism);
@@ -29,7 +28,7 @@ public class FileScanner_ParallelScanTests
     public void ValidateParallel_WithValidOptions_ReturnsTrue()
     {
         // Arrange
-        var options = new ParallelFileScannerOptions
+        ParallelFileScannerOptions options = new()
         {
             MaxDegreeOfParallelism = 4,
             DirectoryEnumerationCacheTTLSeconds = 30,
@@ -37,7 +36,7 @@ public class FileScanner_ParallelScanTests
         };
 
         // Act
-        var isValid = options.ValidateParallel(out var errorMessage);
+        bool isValid = options.ValidateParallel(out string? errorMessage);
 
         // Assert
         Assert.True(isValid);
@@ -48,10 +47,10 @@ public class FileScanner_ParallelScanTests
     public void ValidateParallel_MaxDegreeZero_ReturnsFalse()
     {
         // Arrange
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 0 };
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 0 };
 
         // Act
-        var isValid = options.ValidateParallel(out var errorMessage);
+        bool isValid = options.ValidateParallel(out string? errorMessage);
 
         // Assert
         Assert.False(isValid);
@@ -63,10 +62,10 @@ public class FileScanner_ParallelScanTests
     public void ValidateParallel_CacheTTLTooSmall_ReturnsFalse()
     {
         // Arrange
-        var options = new ParallelFileScannerOptions { DirectoryEnumerationCacheTTLSeconds = 0 };
+        ParallelFileScannerOptions options = new() { DirectoryEnumerationCacheTTLSeconds = 0 };
 
         // Act
-        var isValid = options.ValidateParallel(out var errorMessage);
+        bool isValid = options.ValidateParallel(out string? errorMessage);
 
         // Assert
         Assert.False(isValid);
@@ -78,7 +77,7 @@ public class FileScanner_ParallelScanTests
     public void DefaultSettings_AreOptimized()
     {
         // Act
-        var options = new ParallelFileScannerOptions();
+        ParallelFileScannerOptions options = new();
 
         // Assert
         Assert.True(options.EnableParallelEnumeration);
@@ -96,16 +95,16 @@ public class FileScanner_ParallelScanTests
     public void DirectoryEnumerationCache_GetDirectories_WithValidPath_ReturnsDirs()
     {
         // Arrange
-        var cache = new DirectoryEnumerationCache();
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
-        var subDir = Path.Combine(tempDir, "subdir");
-        Directory.CreateDirectory(subDir);
+        DirectoryEnumerationCache cache = new();
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
+        string subDir = Path.Combine(tempDir, "subdir");
+        _ = Directory.CreateDirectory(subDir);
 
         try
         {
             // Act
-            var directories = cache.GetDirectories(tempDir, 30);
+            string[] directories = cache.GetDirectories(tempDir, 30);
 
             // Assert
             Assert.NotEmpty(directories);
@@ -122,16 +121,16 @@ public class FileScanner_ParallelScanTests
     public void DirectoryEnumerationCache_GetFiles_WithValidPath_ReturnsFiles()
     {
         // Arrange
-        var cache = new DirectoryEnumerationCache();
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
-        var filePath = Path.Combine(tempDir, "test.txt");
+        DirectoryEnumerationCache cache = new();
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
+        string filePath = Path.Combine(tempDir, "test.txt");
         File.WriteAllText(filePath, "content");
 
         try
         {
             // Act
-            var files = cache.GetFiles(tempDir, 30);
+            string[] files = cache.GetFiles(tempDir, 30);
 
             // Assert
             Assert.NotEmpty(files);
@@ -148,17 +147,17 @@ public class FileScanner_ParallelScanTests
     public void DirectoryEnumerationCache_CacheHit_OnSecondCall_IncrementsHitCount()
     {
         // Arrange
-        var cache = new DirectoryEnumerationCache();
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        DirectoryEnumerationCache cache = new();
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         try
         {
             // Act
-            cache.GetDirectories(tempDir, 30);
-            var hitCountBefore = cache.HitCount;
-            cache.GetDirectories(tempDir, 30);
-            var hitCountAfter = cache.HitCount;
+            _ = cache.GetDirectories(tempDir, 30);
+            int hitCountBefore = cache.HitCount;
+            _ = cache.GetDirectories(tempDir, 30);
+            int hitCountAfter = cache.HitCount;
 
             // Assert
             Assert.Equal(0, hitCountBefore);
@@ -175,17 +174,17 @@ public class FileScanner_ParallelScanTests
     public void DirectoryEnumerationCache_CacheMiss_OnNewPath_IncrementsMissCount()
     {
         // Arrange
-        var cache = new DirectoryEnumerationCache();
-        var tempDir1 = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        var tempDir2 = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir1);
-        Directory.CreateDirectory(tempDir2);
+        DirectoryEnumerationCache cache = new();
+        string tempDir1 = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        string tempDir2 = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir1);
+        _ = Directory.CreateDirectory(tempDir2);
 
         try
         {
             // Act
-            cache.GetDirectories(tempDir1, 30);
-            cache.GetDirectories(tempDir2, 30);
+            _ = cache.GetDirectories(tempDir1, 30);
+            _ = cache.GetDirectories(tempDir2, 30);
 
             // Assert
             Assert.Equal(2, cache.MissCount);
@@ -203,18 +202,18 @@ public class FileScanner_ParallelScanTests
     public void DirectoryEnumerationCache_Clear_RemovesAllEntries()
     {
         // Arrange
-        var cache = new DirectoryEnumerationCache();
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        DirectoryEnumerationCache cache = new();
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         try
         {
             // Act
-            cache.GetDirectories(tempDir, 30);
+            _ = cache.GetDirectories(tempDir, 30);
             cache.Clear();
-            var hitCountBefore = cache.HitCount;
-            cache.GetDirectories(tempDir, 30);
-            var hitCountAfter = cache.HitCount;
+            int hitCountBefore = cache.HitCount;
+            _ = cache.GetDirectories(tempDir, 30);
+            int hitCountAfter = cache.HitCount;
 
             // Assert
             Assert.Equal(0, hitCountBefore);
@@ -235,21 +234,21 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_WithValidDirectory_ReturnsFiles()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 2 };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 2 };
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
         File.WriteAllText(Path.Combine(tempDir, "file1.txt"), "content1");
         File.WriteAllText(Path.Combine(tempDir, "file2.txt"), "content2");
 
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Equal(2, results.Count);
-            Assert.All(results, r => Assert.True(r.FileName.EndsWith(".txt")));
+            Assert.All(results, r => Assert.EndsWith(".txt", r.FileName));
         }
         finally
         {
@@ -261,12 +260,12 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_WithSubdirectories_FindsAllFiles()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 4 };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
-        Directory.CreateDirectory(Path.Combine(tempDir, "sub1"));
-        Directory.CreateDirectory(Path.Combine(tempDir, "sub2"));
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 4 };
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
+        _ = Directory.CreateDirectory(Path.Combine(tempDir, "sub1"));
+        _ = Directory.CreateDirectory(Path.Combine(tempDir, "sub2"));
         File.WriteAllText(Path.Combine(tempDir, "file1.txt"), "content");
         File.WriteAllText(Path.Combine(tempDir, "sub1", "file2.txt"), "content");
         File.WriteAllText(Path.Combine(tempDir, "sub2", "file3.txt"), "content");
@@ -274,7 +273,7 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Equal(3, results.Count);
@@ -289,14 +288,14 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_WithParallelismLevel4_CompletesSuccessfully()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions 
-        { 
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new()
+        {
             MaxDegreeOfParallelism = 4,
             EnableDirectoryEnumerationCache = true
         };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         for (int i = 0; i < 10; i++)
         {
@@ -306,7 +305,7 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Equal(10, results.Count);
@@ -322,15 +321,15 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_WithCachingEnabled_ImprovesPerformance()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions 
-        { 
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new()
+        {
             MaxDegreeOfParallelism = 2,
             EnableDirectoryEnumerationCache = true
         };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
-        Directory.CreateDirectory(Path.Combine(tempDir, "sub"));
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
+        _ = Directory.CreateDirectory(Path.Combine(tempDir, "sub"));
 
         for (int i = 0; i < 5; i++)
         {
@@ -341,7 +340,7 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act & Assert - Just verify it completes without error
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
             Assert.Equal(10, results.Count);
         }
         finally
@@ -354,23 +353,23 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_WithProgress_ReportsProgress()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 2 };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 2 };
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         for (int i = 0; i < 100; i++)
         {
             File.WriteAllText(Path.Combine(tempDir, $"file{i}.txt"), "content");
         }
 
-        var progressReportCount = 0;
-        var progress = new Progress<ScanProgress>(_ => progressReportCount++);
+        int progressReportCount = 0;
+        Progress<ScanProgress> progress = new(_ => progressReportCount++);
 
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options, progress);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options, progress);
 
             // Assert
             Assert.Equal(100, results.Count);
@@ -386,23 +385,23 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_WithPreCancelledToken_ThrowsOperationCanceledException()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 2 };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 2 };
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         // Create at least one file
         File.WriteAllText(Path.Combine(tempDir, "file1.txt"), "content");
 
-        using var cts = new CancellationTokenSource();
+        using CancellationTokenSource cts = new();
         cts.Cancel(); // Cancel before scan starts
 
         try
         {
             // Act & Assert
-            await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            _ = await Assert.ThrowsAsync<OperationCanceledException>(async () =>
             {
-                await scanner.ScanAsyncParallel(tempDir, options, null, cts.Token);
+                _ = await scanner.ScanAsyncParallel(tempDir, options, null, cts.Token);
             });
         }
         finally
@@ -415,14 +414,14 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_InvalidDirectory_ThrowsDirectoryNotFoundException()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions();
-        var invalidPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new();
+        string invalidPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
 
         // Act & Assert
-        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+        _ = await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
         {
-            await scanner.ScanAsyncParallel(invalidPath, options);
+            _ = await scanner.ScanAsyncParallel(invalidPath, options);
         });
     }
 
@@ -430,12 +429,12 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_NullPath_ThrowsArgumentNullException()
     {
         // Arrange
-        var scanner = new FileScanner();
+        FileScanner scanner = new();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+        _ = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
         {
-            await scanner.ScanAsyncParallel(null!, null);
+            _ = await scanner.ScanAsyncParallel(null!, null);
         });
     }
 
@@ -443,14 +442,14 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_FilterOptions_AppliesFiltersCorrectly()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions 
-        { 
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new()
+        {
             MaxDegreeOfParallelism = 2,
-            IncludeExtensions = new List<string> { ".txt" }
+            IncludeExtensions = [".txt"]
         };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
         File.WriteAllText(Path.Combine(tempDir, "file1.txt"), "content");
         File.WriteAllText(Path.Combine(tempDir, "file2.doc"), "content");
         File.WriteAllText(Path.Combine(tempDir, "file3.txt"), "content");
@@ -458,7 +457,7 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Equal(2, results.Count);
@@ -474,10 +473,10 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_MaxDegreeOfParallelism8_CompletesSuccessfully()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 8 };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 8 };
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         for (int i = 0; i < 50; i++)
         {
@@ -487,7 +486,7 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Equal(50, results.Count);
@@ -506,15 +505,15 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_EmptyDirectory_ReturnsEmptyList()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 4 };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 4 };
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Empty(results);
@@ -529,23 +528,23 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_DeepDirectoryStructure_FindsAllFiles()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 4 };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        var currentDir = tempDir;
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new() { MaxDegreeOfParallelism = 4 };
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        string currentDir = tempDir;
 
         // Create 5 levels deep
         for (int i = 0; i < 5; i++)
         {
             currentDir = Path.Combine(currentDir, $"level{i}");
-            Directory.CreateDirectory(currentDir);
+            _ = Directory.CreateDirectory(currentDir);
             File.WriteAllText(Path.Combine(currentDir, $"file{i}.txt"), "content");
         }
 
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Equal(5, results.Count);
@@ -560,20 +559,20 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_ConcurrentCollections_ThreadSafe()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions 
-        { 
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new()
+        {
             MaxDegreeOfParallelism = 8,
             UseConcurrentCollections = true
         };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         // Create many directories to stress parallel processing
         for (int i = 0; i < 20; i++)
         {
-            var subDir = Path.Combine(tempDir, $"sub{i}");
-            Directory.CreateDirectory(subDir);
+            string subDir = Path.Combine(tempDir, $"sub{i}");
+            _ = Directory.CreateDirectory(subDir);
             for (int j = 0; j < 5; j++)
             {
                 File.WriteAllText(Path.Combine(subDir, $"file{j}.txt"), "content");
@@ -583,11 +582,11 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
 
             // Assert
             Assert.Equal(100, results.Count);
-            Assert.True(results.Count == results.Distinct(new FileEntryComparer()).Count(), 
+            Assert.True(results.Count == results.Distinct(new FileEntryComparer()).Count(),
                 "Results should have no duplicates");
         }
         finally
@@ -600,20 +599,20 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_LargeFileSet_CompletesInReasonableTime()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var options = new ParallelFileScannerOptions 
-        { 
+        FileScanner scanner = new();
+        ParallelFileScannerOptions options = new()
+        {
             MaxDegreeOfParallelism = Environment.ProcessorCount,
             EnableDirectoryEnumerationCache = true
         };
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         // Create 500 files across 10 directories
         for (int i = 0; i < 10; i++)
         {
-            var subDir = Path.Combine(tempDir, $"batch{i}");
-            Directory.CreateDirectory(subDir);
+            string subDir = Path.Combine(tempDir, $"batch{i}");
+            _ = Directory.CreateDirectory(subDir);
             for (int j = 0; j < 50; j++)
             {
                 File.WriteAllText(Path.Combine(subDir, $"file{j}.txt"), "content");
@@ -623,9 +622,9 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act
-            var startTime = DateTime.UtcNow;
-            var results = await scanner.ScanAsyncParallel(tempDir, options);
-            var elapsed = DateTime.UtcNow - startTime;
+            DateTime startTime = DateTime.UtcNow;
+            List<FileEntry> results = await scanner.ScanAsyncParallel(tempDir, options);
+            TimeSpan elapsed = DateTime.UtcNow - startTime;
 
             // Assert
             Assert.Equal(500, results.Count);
@@ -641,15 +640,15 @@ public class FileScanner_ParallelScanTests
     public async Task ScanAsyncParallel_ParallelVsSequential_ParallelIsFasterOrEqual()
     {
         // Arrange
-        var scanner = new FileScanner();
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Directory.CreateDirectory(tempDir);
+        FileScanner scanner = new();
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        _ = Directory.CreateDirectory(tempDir);
 
         // Create test structure
         for (int i = 0; i < 5; i++)
         {
-            var subDir = Path.Combine(tempDir, $"sub{i}");
-            Directory.CreateDirectory(subDir);
+            string subDir = Path.Combine(tempDir, $"sub{i}");
+            _ = Directory.CreateDirectory(subDir);
             for (int j = 0; j < 20; j++)
             {
                 File.WriteAllText(Path.Combine(subDir, $"file{j}.txt"), "content");
@@ -659,15 +658,15 @@ public class FileScanner_ParallelScanTests
         try
         {
             // Act - Sequential
-            var seqStart = DateTime.UtcNow;
-            var seqResults = await scanner.ScanAsync(tempDir);
-            var seqElapsed = DateTime.UtcNow - seqStart;
+            DateTime seqStart = DateTime.UtcNow;
+            List<FileEntry> seqResults = await scanner.ScanAsync(tempDir);
+            TimeSpan seqElapsed = DateTime.UtcNow - seqStart;
 
             // Act - Parallel
-            var parStart = DateTime.UtcNow;
-            var parOptions = new ParallelFileScannerOptions { MaxDegreeOfParallelism = 4 };
-            var parResults = await scanner.ScanAsyncParallel(tempDir, parOptions);
-            var parElapsed = DateTime.UtcNow - parStart;
+            DateTime parStart = DateTime.UtcNow;
+            ParallelFileScannerOptions parOptions = new() { MaxDegreeOfParallelism = 4 };
+            List<FileEntry> parResults = await scanner.ScanAsyncParallel(tempDir, parOptions);
+            _ = DateTime.UtcNow - parStart;
 
             // Assert - Same results
             Assert.Equal(seqResults.Count, parResults.Count);
@@ -688,8 +687,7 @@ public class FileScanner_ParallelScanTests
     {
         public bool Equals(FileEntry? x, FileEntry? y)
         {
-            if (x == null || y == null) return x == y;
-            return x.FullPath == y.FullPath;
+            return x == null || y == null ? x == y : x.FullPath == y.FullPath;
         }
 
         public int GetHashCode(FileEntry obj)

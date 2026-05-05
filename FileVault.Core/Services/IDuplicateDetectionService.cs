@@ -56,10 +56,20 @@ public class DuplicateGroup
     public long FileSizeBytes { get; set; }
 
     /// <summary>Files that are duplicates of each other.</summary>
-    public List<FileEntry> Files { get; set; } = new();
+    public List<FileEntry> Files { get; set; } = [];
 
     /// <summary>The original file (earliest created, or first alphabetically).</summary>
     public FileEntry? OriginalFile { get; set; }
+
+    /// <summary>
+    /// Indicates whether this group is only a quick prefilter candidate and has not yet been fully confirmed by content-based comparison.
+    /// </summary>
+    public bool IsQuickPrefilterCandidate { get; set; }
+
+    /// <summary>
+    /// Indicates whether this group has been fully confirmed by downloaded/content-based comparison.
+    /// </summary>
+    public bool IsFullyConfirmed { get; set; }
 
     /// <summary>Indicates if original file was successfully identified.</summary>
     public bool HasIdentifiedOriginal => OriginalFile != null;
@@ -69,10 +79,7 @@ public class DuplicateGroup
     {
         get
         {
-            if (OriginalFile == null)
-                return Files;
-
-            return Files.Where(f => f.Id != OriginalFile.Id).ToList();
+            return OriginalFile == null ? Files : Files.Where(f => f.Id != OriginalFile.Id).ToList();
         }
     }
 
@@ -112,14 +119,11 @@ public class DuplicateStatistics
             const long mb = kb * 1024;
             const long gb = mb * 1024;
 
-            if (TotalWastedSpaceBytes >= gb)
-                return $"{TotalWastedSpaceBytes / (double)gb:F2} GB";
-            if (TotalWastedSpaceBytes >= mb)
-                return $"{TotalWastedSpaceBytes / (double)mb:F2} MB";
-            if (TotalWastedSpaceBytes >= kb)
-                return $"{TotalWastedSpaceBytes / (double)kb:F2} KB";
-
-            return $"{TotalWastedSpaceBytes} Bytes";
+            return TotalWastedSpaceBytes >= gb
+                ? $"{TotalWastedSpaceBytes / (double)gb:F2} GB"
+                : TotalWastedSpaceBytes >= mb
+                ? $"{TotalWastedSpaceBytes / (double)mb:F2} MB"
+                : TotalWastedSpaceBytes >= kb ? $"{TotalWastedSpaceBytes / (double)kb:F2} KB" : $"{TotalWastedSpaceBytes} Bytes";
         }
     }
 }

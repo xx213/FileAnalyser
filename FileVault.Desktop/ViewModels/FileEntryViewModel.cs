@@ -1,6 +1,6 @@
+using FileVault.Data.Models;
 using System.ComponentModel;
 using System.Windows.Media;
-using FileVault.Data.Models;
 
 namespace FileVault.Desktop.ViewModels;
 
@@ -11,6 +11,7 @@ public class FileEntryViewModel : INotifyPropertyChanged
     private bool _hasDuplicates;
     private bool _isOriginalDeleted;
     private bool _isMarkedDuplicate;
+    private bool _isCandidateDuplicate;
 
     public FileEntry Model { get; }
 
@@ -35,8 +36,27 @@ public class FileEntryViewModel : INotifyPropertyChanged
         get => _isOriginal;
         set
         {
-            if (_isOriginal == value) return;
+            if (_isOriginal == value)
+            {
+                return;
+            }
+
             _isOriginal = value;
+            RaiseStatusChanged();
+        }
+    }
+
+    public bool IsCandidateDuplicate
+    {
+        get => _isCandidateDuplicate;
+        set
+        {
+            if (_isCandidateDuplicate == value)
+            {
+                return;
+            }
+
+            _isCandidateDuplicate = value;
             RaiseStatusChanged();
         }
     }
@@ -46,7 +66,11 @@ public class FileEntryViewModel : INotifyPropertyChanged
         get => _isDuplicate;
         set
         {
-            if (_isDuplicate == value) return;
+            if (_isDuplicate == value)
+            {
+                return;
+            }
+
             _isDuplicate = value;
             RaiseStatusChanged();
         }
@@ -57,7 +81,11 @@ public class FileEntryViewModel : INotifyPropertyChanged
         get => _hasDuplicates;
         set
         {
-            if (_hasDuplicates == value) return;
+            if (_hasDuplicates == value)
+            {
+                return;
+            }
+
             _hasDuplicates = value;
             RaiseStatusChanged();
         }
@@ -68,7 +96,11 @@ public class FileEntryViewModel : INotifyPropertyChanged
         get => _isOriginalDeleted;
         set
         {
-            if (_isOriginalDeleted == value) return;
+            if (_isOriginalDeleted == value)
+            {
+                return;
+            }
+
             _isOriginalDeleted = value;
             RaiseStatusChanged();
         }
@@ -79,7 +111,11 @@ public class FileEntryViewModel : INotifyPropertyChanged
         get => _isMarkedDuplicate;
         set
         {
-            if (_isMarkedDuplicate == value) return;
+            if (_isMarkedDuplicate == value)
+            {
+                return;
+            }
+
             _isMarkedDuplicate = value;
             RaiseStatusChanged();
         }
@@ -88,17 +124,21 @@ public class FileEntryViewModel : INotifyPropertyChanged
     public string LocationIcon => IsCloudFile ? "☁" : "💻";
 
     public string LocationToolTip => IsCloudFile
-        ? $"Cloud file{(string.IsNullOrWhiteSpace(CloudProvider) ? string.Empty : $" ({CloudProvider})")}" 
+        ? $"Cloud file{(string.IsNullOrWhiteSpace(CloudProvider) ? string.Empty : $" ({CloudProvider})")}"
         : "Local file";
 
     public string StatusIcon => IsOriginal
         ? "★"
+        : IsCandidateDuplicate
+            ? "◌"
         : IsMarkedDuplicate || IsDuplicate || HasDuplicates
             ? "⧉"
             : "✓";
 
     public string StatusToolTip => IsOriginal
         ? "Original file"
+        : IsCandidateDuplicate
+            ? "Candidate duplicate from quick prefilter"
         : IsMarkedDuplicate
             ? "Marked duplicate file"
             : IsDuplicate || HasDuplicates
@@ -110,11 +150,25 @@ public class FileEntryViewModel : INotifyPropertyChanged
         get
         {
             if (IsOriginal && HasDuplicates && !IsOriginalDeleted)
+            {
                 return new SolidColorBrush(Colors.DarkBlue); // Dark blue: original with duplicates
+            }
+
+            if (IsCandidateDuplicate)
+            {
+                return new SolidColorBrush(Colors.Goldenrod); // Step 1 candidate duplicate
+            }
+
             if (IsMarkedDuplicate)
+            {
                 return new SolidColorBrush(Colors.LightBlue); // Light blue: marked as duplicate
+            }
+
             if ((IsDuplicate || HasDuplicates) && !IsOriginal)
+            {
                 return new SolidColorBrush(Colors.Red); // Red: duplicate
+            }
+
             return new SolidColorBrush(Colors.LightGreen); // Green: no duplicate found
         }
     }
@@ -130,6 +184,7 @@ public class FileEntryViewModel : INotifyPropertyChanged
         _hasDuplicates = false;
         _isOriginalDeleted = false;
         _isMarkedDuplicate = false;
+        _isCandidateDuplicate = false;
         RaiseStatusChanged();
     }
 
@@ -140,6 +195,7 @@ public class FileEntryViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasDuplicates));
         OnPropertyChanged(nameof(IsOriginalDeleted));
         OnPropertyChanged(nameof(IsMarkedDuplicate));
+        OnPropertyChanged(nameof(IsCandidateDuplicate));
         OnPropertyChanged(nameof(StatusColor));
         OnPropertyChanged(nameof(StatusForeground));
         OnPropertyChanged(nameof(StatusIcon));

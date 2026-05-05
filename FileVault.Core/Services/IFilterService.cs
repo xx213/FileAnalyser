@@ -96,10 +96,10 @@ public class FilterCriteria
     public DateTime? ToDate { get; set; }
 
     /// <summary>Extensions to include (e.g., ".txt", ".pdf").</summary>
-    public List<string> IncludeExtensions { get; set; } = new();
+    public List<string> IncludeExtensions { get; set; } = [];
 
     /// <summary>Extensions to exclude (e.g., ".tmp", ".cache").</summary>
-    public List<string> ExcludeExtensions { get; set; } = new();
+    public List<string> ExcludeExtensions { get; set; } = [];
 
     /// <summary>If true, only include cloud files.</summary>
     public bool CloudFilesOnly { get; set; }
@@ -176,7 +176,7 @@ public class FilterCriteria
 public class FilterResult
 {
     /// <summary>Filtered files matching all criteria.</summary>
-    public List<FileEntry> Files { get; set; } = new();
+    public List<FileEntry> Files { get; set; } = [];
 
     /// <summary>Total files before filtering.</summary>
     public int OriginalCount { get; set; }
@@ -189,7 +189,7 @@ public class FilterResult
 
     /// <summary>Percentage of files retained.</summary>
     public double RetentionPercentage =>
-        OriginalCount > 0 ? (FilteredCount / (double)OriginalCount) * 100 : 100;
+        OriginalCount > 0 ? FilteredCount / (double)OriginalCount * 100 : 100;
 
     /// <summary>When the filter was applied.</summary>
     public DateTime AppliedAt { get; set; } = DateTime.UtcNow;

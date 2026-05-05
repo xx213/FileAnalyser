@@ -40,7 +40,7 @@ public class FileVaultContext : DbContext
         // Only configure if not already configured (e.g., by dependency injection)
         if (!options.IsConfigured)
         {
-            options.UseSqlite("Data Source=FileVault.db");
+            _ = options.UseSqlite("Data Source=FileVault.db");
         }
     }
 
@@ -52,38 +52,38 @@ public class FileVaultContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         // Configure ScanJob entity
-        modelBuilder.Entity<ScanJob>(entity =>
+        _ = modelBuilder.Entity<ScanJob>(entity =>
         {
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.StartPath).IsRequired();
-            entity.Property(e => e.Status).IsRequired();
-            entity.Property(e => e.StartedAt).IsRequired();
+            _ = entity.HasKey(e => e.Id);
+            _ = entity.Property(e => e.StartPath).IsRequired();
+            _ = entity.Property(e => e.Status).IsRequired();
+            _ = entity.Property(e => e.StartedAt).IsRequired();
         });
 
         // Configure FileEntry entity
-        modelBuilder.Entity<FileEntry>(entity =>
+        _ = modelBuilder.Entity<FileEntry>(entity =>
         {
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.FullPath).IsRequired();
-            entity.Property(e => e.FileName).IsRequired();
-            entity.Property(e => e.DirectoryPath).IsRequired();
+            _ = entity.HasKey(e => e.Id);
+            _ = entity.Property(e => e.FullPath).IsRequired();
+            _ = entity.Property(e => e.FileName).IsRequired();
+            _ = entity.Property(e => e.DirectoryPath).IsRequired();
 
             // Foreign key relationship to ScanJob
-            entity.HasOne(e => e.ScanJob)
+            _ = entity.HasOne(e => e.ScanJob)
                 .WithMany(s => s.FileEntries)
                 .HasForeignKey(e => e.ScanJobId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Configure FileAnalysis entity
-        modelBuilder.Entity<FileAnalysis>(entity =>
+        _ = modelBuilder.Entity<FileAnalysis>(entity =>
         {
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.AnalysisType).IsRequired();
-            entity.Property(e => e.Result).IsRequired();
+            _ = entity.HasKey(e => e.Id);
+            _ = entity.Property(e => e.AnalysisType).IsRequired();
+            _ = entity.Property(e => e.Result).IsRequired();
 
             // Foreign key relationship to FileEntry
-            entity.HasOne(e => e.FileEntry)
+            _ = entity.HasOne(e => e.FileEntry)
                 .WithMany(f => f.Analyses)
                 .HasForeignKey(e => e.FileEntryId)
                 .OnDelete(DeleteBehavior.Cascade);

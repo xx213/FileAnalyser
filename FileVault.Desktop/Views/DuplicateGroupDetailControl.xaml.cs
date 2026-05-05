@@ -1,6 +1,6 @@
+using FileVault.Core.Services;
 using System.Windows;
 using System.Windows.Controls;
-using FileVault.Core.Services;
 
 namespace FileVault.Desktop.Views;
 

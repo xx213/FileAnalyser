@@ -1,10 +1,9 @@
-using FileVault.Core.Services;
 using FileVault.Core.Scanning;
+using FileVault.Core.Services;
 using FileVault.Data.Models;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Moq;
-using Xunit;
 
 namespace FileVault.Tests.UI;
 
@@ -97,7 +96,7 @@ public class MainWindowViewModelStatisticsTests
     public void T31_PropertyChanged_OnStatisticsUpdate_RaisesEvent()
     {
         // Arrange
-        var changedProperties = new List<string>();
+        List<string> changedProperties = [];
         _viewModel.PropertyChanged += (s, e) => changedProperties.Add(e.PropertyName);
 
         // Act
@@ -115,13 +114,13 @@ public class MainWindowViewModelStatisticsTests
     public async Task T32_AnalyzeStatisticsAsync_UpdatesFileStatistics()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt", SizeBytes = 1024 },
             new FileEntry { FileName = "file2.txt", SizeBytes = 2048 }
-        };
+        ];
 
-        var expectedStats = new FileStatistics
+        FileStatistics expectedStats = new()
         {
             TotalFileCount = 2,
             TotalBytes = 3072,
@@ -130,7 +129,7 @@ public class MainWindowViewModelStatisticsTests
             FormattedTotalBytes = "3.00 KB"
         };
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedStats);
 
@@ -150,22 +149,22 @@ public class MainWindowViewModelStatisticsTests
     public async Task T33_AnalyzeStatisticsAsync_UpdatesFileTypeStatistics()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file.txt", SizeBytes = 100 }
-        };
+        ];
 
-        var expectedFileStats = new FileStatistics { TotalFileCount = 1, TotalBytes = 100 };
-        var expectedTypeStats = new Dictionary<string, FileTypeStatistics>
+        FileStatistics expectedFileStats = new() { TotalFileCount = 1, TotalBytes = 100 };
+        Dictionary<string, FileTypeStatistics> expectedTypeStats = new()
         {
             { ".txt", new FileTypeStatistics { Extension = ".txt", FileCount = 1, TotalBytes = 100 } }
         };
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedFileStats);
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.GetStatisticsByTypeAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedTypeStats);
 
@@ -181,20 +180,20 @@ public class MainWindowViewModelStatisticsTests
     public async Task T34_AnalyzeStatisticsAsync_PopulatesLargestFiles()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "large.txt", SizeBytes = 1000 },
             new FileEntry { FileName = "small.txt", SizeBytes = 100 }
-        };
+        ];
 
-        var expectedStats = new FileStatistics { TotalFileCount = 2, TotalBytes = 1100 };
-        var largestFiles = new List<FileEntry> { files[0] };
+        FileStatistics expectedStats = new() { TotalFileCount = 2, TotalBytes = 1100 };
+        List<FileEntry> largestFiles = [files[0]];
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedStats);
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.GetLargestFiles(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<int>()))
             .Returns(largestFiles);
 
@@ -209,10 +208,10 @@ public class MainWindowViewModelStatisticsTests
     public async Task T35_AnalyzeStatisticsAsync_WithCancellation_Completes()
     {
         // Arrange
-        var files = new List<FileEntry> { new FileEntry { FileName = "file.txt", SizeBytes = 100 } };
-        var cts = new CancellationTokenSource();
+        List<FileEntry> files = [new FileEntry { FileName = "file.txt", SizeBytes = 100 }];
+        CancellationTokenSource cts = new();
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new FileStatistics());
 
@@ -230,10 +229,10 @@ public class MainWindowViewModelStatisticsTests
     public async Task T36_AnalyzeStatisticsAsync_HandlesEmptyFiles()
     {
         // Arrange
-        var files = new List<FileEntry>();
-        var expectedStats = new FileStatistics { TotalFileCount = 0, TotalBytes = 0 };
+        List<FileEntry> files = [];
+        FileStatistics expectedStats = new() { TotalFileCount = 0, TotalBytes = 0 };
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedStats);
 
@@ -252,23 +251,23 @@ public class MainWindowViewModelStatisticsTests
     public async Task T37_AnalyzeStatisticsAsync_MultipleCalls_ReplacesPreviousResults()
     {
         // Arrange
-        var files1 = new List<FileEntry> { new FileEntry { FileName = "file1.txt", SizeBytes = 100 } };
-        var files2 = new List<FileEntry> { new FileEntry { FileName = "file2.txt", SizeBytes = 200 } };
+        List<FileEntry> files1 = [new FileEntry { FileName = "file1.txt", SizeBytes = 100 }];
+        List<FileEntry> files2 = [new FileEntry { FileName = "file2.txt", SizeBytes = 200 }];
 
-        var stats1 = new FileStatistics { TotalFileCount = 1, TotalBytes = 100 };
-        var stats2 = new FileStatistics { TotalFileCount = 1, TotalBytes = 200 };
+        FileStatistics stats1 = new() { TotalFileCount = 1, TotalBytes = 100 };
+        FileStatistics stats2 = new() { TotalFileCount = 1, TotalBytes = 200 };
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .SetupSequence(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(stats1)
             .ReturnsAsync(stats2);
 
         // Act
         await _viewModel.AnalyzeStatisticsAsync(files1);
-        var firstTotal = _viewModel.FileStatistics.TotalBytes;
+        long firstTotal = _viewModel.FileStatistics.TotalBytes;
 
         await _viewModel.AnalyzeStatisticsAsync(files2);
-        var secondTotal = _viewModel.FileStatistics.TotalBytes;
+        long secondTotal = _viewModel.FileStatistics.TotalBytes;
 
         // Assert
         Assert.Equal(100, firstTotal);
@@ -279,18 +278,18 @@ public class MainWindowViewModelStatisticsTests
     public async Task T38_AnalyzeStatisticsAsync_SizeRangeStats_ArePopulated()
     {
         // Arrange
-        var files = new List<FileEntry> { new FileEntry { FileName = "file.txt", SizeBytes = 1024 * 1024 } };
-        var expectedStats = new FileStatistics { TotalFileCount = 1 };
-        var sizeRanges = new Dictionary<string, SizeRangeStatistics>
+        List<FileEntry> files = [new FileEntry { FileName = "file.txt", SizeBytes = 1024 * 1024 }];
+        FileStatistics expectedStats = new() { TotalFileCount = 1 };
+        Dictionary<string, SizeRangeStatistics> sizeRanges = new()
         {
             { "1 MB - 10 MB", new SizeRangeStatistics { RangeLabel = "1 MB - 10 MB", FileCount = 1 } }
         };
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expectedStats);
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.GetSizeRanges(It.IsAny<IEnumerable<FileEntry>>()))
             .Returns(sizeRanges);
 
@@ -305,7 +304,7 @@ public class MainWindowViewModelStatisticsTests
     public void T39_ToggleAdvancedStatistics_TogglesProperty()
     {
         // Arrange
-        var initialState = _viewModel.ShowAdvancedStatistics;
+        bool initialState = _viewModel.ShowAdvancedStatistics;
 
         // Act
         _viewModel.ShowAdvancedStatistics = !initialState;
@@ -318,10 +317,10 @@ public class MainWindowViewModelStatisticsTests
     public async Task T40_AnalyzeStatisticsAsync_PreservesUserPreferences()
     {
         // Arrange
-        var files = new List<FileEntry> { new FileEntry { FileName = "file.txt", SizeBytes = 100 } };
+        List<FileEntry> files = [new FileEntry { FileName = "file.txt", SizeBytes = 100 }];
         _viewModel.ShowAdvancedStatistics = true;
 
-        _analysisServiceMock
+        _ = _analysisServiceMock
             .Setup(x => x.AnalyzeFilesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new FileStatistics());
 

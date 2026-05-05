@@ -54,4 +54,22 @@ public interface IExportService
         string destinationRoot,
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Copies a deduplicated library to a destination folder, including identified originals and files that are unique.
+    /// Recreates the source folder structure, including empty folders, and renames colliding files using a timestamp suffix.
+    /// </summary>
+    /// <param name="files">All scanned files.</param>
+    /// <param name="duplicateGroups">Duplicate groups with identified originals.</param>
+    /// <param name="sourceRoot">The root scanned folder.</param>
+    /// <param name="destinationRoot">The destination folder.</param>
+    /// <param name="progress">Optional progress reporter (0-100).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task ExportDeduplicatedLibraryToFolderAsync(
+        IEnumerable<FileEntry> files,
+        IEnumerable<DuplicateGroup> duplicateGroups,
+        string sourceRoot,
+        string destinationRoot,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default);
 }

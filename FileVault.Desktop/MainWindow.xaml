@@ -184,6 +184,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Orientation="Vertical" Margin="0,0,20,0">
@@ -367,7 +368,8 @@
                             <TextBlock Text="Export:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <Button Command="{Binding ExportCsvCommand}" Content="📄 CSV" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13" />
                             <Button Command="{Binding ExportDuplicatesJsonCommand}" Content="🔁 Duplicates JSON" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13" />
-                            <Button Command="{Binding ExportOriginalsCommand}" Content="🌟 Originals" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" FontSize="13" />
+                            <Button Command="{Binding ExportOriginalsCommand}" Content="🌟 Originals" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13" />
+                            <Button Command="{Binding ExportDeduplicatedLibraryCommand}" Content="📦 Deduplicated Library" Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" FontSize="13" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -416,6 +418,14 @@
                                     <TextBlock Text="{Binding DuplicateDetectionOptions.IgnoreCloudFiles}" FontSize="15" FontWeight="SemiBold" Foreground="#922B21" />
                                 </StackPanel>
                             </Border>
+
+                            <!-- Quick Prefilter -->
+                            <Border Grid.Column="4" Background="#FFF3CD" CornerRadius="6" BorderThickness="1" BorderBrush="#FFE69C" Padding="14" Margin="10,0,0,0">
+                                <StackPanel Orientation="Vertical">
+                                    <TextBlock Text="Step 1 Quick Identify" FontSize="11" Foreground="#6C757D" Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding DuplicateDetectionOptions.EnableQuickPrefilter}" FontSize="15" FontWeight="SemiBold" Foreground="#997404" />
+                                </StackPanel>
+                            </Border>
                         </Grid>
 
                         <!-- Second row: min size + max hash size -->
@@ -444,12 +454,11 @@
                                 <StackPanel Orientation="Vertical">
                                     <TextBlock Text="How Duplicates Are Identified" FontSize="11" Foreground="#6C757D" Margin="0,0,0,4" />
                                     <TextBlock FontSize="12" Foreground="#1A5276" TextWrapping="Wrap">
-                                        <Run FontWeight="SemiBold">ExactMatch:</Run>
-                                        <Run>Same file size → MD5 hash of full content must match. Files like </Run>
-                                        <Run FontWeight="SemiBold" Foreground="#DC3545">P7170001.jpg</Run>
-                                        <Run> and </Run>
-                                        <Run FontWeight="SemiBold" Foreground="#DC3545">P7170001 - Copy.jpg</Run>
-                                        <Run> with identical size and hash are confirmed duplicates.</Run>
+                                        <Run FontWeight="SemiBold">Step 1 Quick Identify:</Run>
+                                        <Run>uses non-downloaded metadata such as file size to prefilter duplicate candidates.</Run>
+                                        <LineBreak />
+                                        <Run FontWeight="SemiBold">Step 2 Full Identification:</Run>
+                                        <Run>uses downloaded file content and hashing to fully confirm duplicates.</Run>
                                     </TextBlock>
                                 </StackPanel>
                             </Border>
@@ -468,8 +477,15 @@
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Duplicate Groups" FontSize="18" FontWeight="SemiBold" Foreground="#212529" />
                                 <TextBlock Text="{Binding TotalDuplicateGroups, StringFormat=Found {0} duplicate groups}" FontSize="13" Foreground="#6C757D" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding DuplicateDetectionStageSummary}" FontSize="12" Foreground="#997404" Margin="0,4,0,0" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Command="{Binding QuickIdentifyDuplicatesCommand}" Content="Step 1 Quick Identify"
+                                        Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,8,0"
+                                        FontSize="13" ToolTip="Run metadata-only duplicate prefilter without downloading file content" />
+                                <Button Command="{Binding ConfirmDuplicatesCommand}" Content="Step 2 Full Check"
+                                        Style="{StaticResource ModernButtonStyle}" Padding="12,7" Margin="0,0,8,0"
+                                        FontSize="13" ToolTip="Run full duplicate confirmation using downloaded file content" />
                                 <Button Command="{Binding KeepAllOriginalsCommand}" Content="Keep All Suggested Originals"
                                         Style="{StaticResource SuccessButtonStyle}" Padding="12,7" Margin="0,0,8,0"
                                         FontSize="13" ToolTip="Mark all suggested original files as files to keep" />

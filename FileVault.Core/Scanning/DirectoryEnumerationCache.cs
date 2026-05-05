@@ -59,8 +59,8 @@ public class DirectoryEnumerationCache : IDisposable
         {
             lock (_syncLock)
             {
-                var total = _hitCount + _missCount;
-                return total == 0 ? 0 : (_hitCount / (double)total) * 100;
+                int total = _hitCount + _missCount;
+                return total == 0 ? 0 : _hitCount / (double)total * 100;
             }
         }
     }
@@ -75,7 +75,7 @@ public class DirectoryEnumerationCache : IDisposable
         lock (_syncLock)
         {
             // Check cache
-            if (_directoryCache.TryGetValue(path, out var entry) && !entry.IsExpired)
+            if (_directoryCache.TryGetValue(path, out CacheEntry? entry) && !entry.IsExpired)
             {
                 _hitCount++;
                 return entry.Values;
@@ -87,7 +87,7 @@ public class DirectoryEnumerationCache : IDisposable
 
         try
         {
-            var directories = Directory.GetDirectories(path);
+            string[] directories = Directory.GetDirectories(path);
 
             lock (_syncLock)
             {
@@ -121,7 +121,7 @@ public class DirectoryEnumerationCache : IDisposable
         lock (_syncLock)
         {
             // Check cache
-            if (_fileCache.TryGetValue(path, out var entry) && !entry.IsExpired)
+            if (_fileCache.TryGetValue(path, out CacheEntry? entry) && !entry.IsExpired)
             {
                 _hitCount++;
                 return entry.Values;
@@ -133,7 +133,7 @@ public class DirectoryEnumerationCache : IDisposable
 
         try
         {
-            var files = Directory.GetFiles(path);
+            string[] files = Directory.GetFiles(path);
 
             lock (_syncLock)
             {
@@ -166,8 +166,8 @@ public class DirectoryEnumerationCache : IDisposable
 
         lock (_syncLock)
         {
-            _directoryCache.Remove(path);
-            _fileCache.Remove(path);
+            _ = _directoryCache.Remove(path);
+            _ = _fileCache.Remove(path);
         }
     }
 
@@ -204,8 +204,8 @@ public class DirectoryEnumerationCache : IDisposable
     {
         lock (_syncLock)
         {
-            var total = _hitCount + _missCount;
-            var hitRate = total == 0 ? 0 : (_hitCount / (double)total) * 100;
+            int total = _hitCount + _missCount;
+            double hitRate = total == 0 ? 0 : _hitCount / (double)total * 100;
             return $"Hits: {_hitCount}, Misses: {_missCount}, Total: {total}, Hit Rate: {hitRate:F1}%";
         }
     }
@@ -213,13 +213,17 @@ public class DirectoryEnumerationCache : IDisposable
     private void ThrowIfDisposed()
     {
         if (_disposed)
+        {
             throw new ObjectDisposedException(nameof(DirectoryEnumerationCache));
+        }
     }
 
     public void Dispose()
     {
         if (_disposed)
+        {
             return;
+        }
 
         lock (_syncLock)
         {

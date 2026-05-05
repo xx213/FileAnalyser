@@ -13,18 +13,20 @@ public class FileOpenService : IFileOpenService
     public void OpenFile(string filePath)
     {
         if (!File.Exists(filePath))
+        {
             throw new FileNotFoundException($"File not found: {filePath}");
+        }
 
         try
         {
             // Use Process.Start to open with default application
-            var psi = new ProcessStartInfo
+            ProcessStartInfo psi = new()
             {
                 FileName = filePath,
                 UseShellExecute = true
             };
 
-            Process.Start(psi);
+            _ = Process.Start(psi);
         }
         catch (Exception ex)
         {
@@ -38,22 +40,26 @@ public class FileOpenService : IFileOpenService
     public void OpenContainingFolder(string filePath)
     {
         if (!File.Exists(filePath))
+        {
             throw new FileNotFoundException($"File not found: {filePath}");
+        }
 
         try
         {
-            var folderPath = Path.GetDirectoryName(filePath);
+            string? folderPath = Path.GetDirectoryName(filePath);
             if (string.IsNullOrEmpty(folderPath))
+            {
                 folderPath = Path.GetPathRoot(filePath);
+            }
 
-            var psi = new ProcessStartInfo
+            ProcessStartInfo psi = new()
             {
                 FileName = "explorer.exe",
                 Arguments = $"/select,\"{filePath}\"",
                 UseShellExecute = true
             };
 
-            Process.Start(psi);
+            _ = Process.Start(psi);
         }
         catch (Exception ex)
         {
@@ -67,7 +73,9 @@ public class FileOpenService : IFileOpenService
     public bool CanOpenFile(string filePath)
     {
         if (string.IsNullOrEmpty(filePath))
+        {
             return false;
+        }
 
         try
         {

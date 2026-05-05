@@ -1,16 +1,8 @@
-using System;
-using System.Collections.ObjectModel;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using Xunit;
-using FileVault.Data.Models;
 using FileVault.Core.Scanning;
-using FileVault.Core.Services;
 using FileVault.Data.Context;
-using FileVault.Data.Repositories;
-using FileVault.Desktop.ViewModels;
+using FileVault.Data.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.ObjectModel;
 
 namespace FileVault.Tests.Integration;
 
@@ -28,7 +20,7 @@ public class RealTimeFileScanIntegrationTests : IDisposable
     {
         _tempFolderPath = Path.Combine(Path.GetTempPath(), $"FileVault_Test_{Guid.NewGuid()}");
         _testDatabasePath = Path.Combine(Path.GetTempPath(), $"FileVault_Test_{Guid.NewGuid()}.db");
-        Directory.CreateDirectory(_tempFolderPath);
+        _ = Directory.CreateDirectory(_tempFolderPath);
     }
 
     public void Dispose()
@@ -36,9 +28,14 @@ public class RealTimeFileScanIntegrationTests : IDisposable
         try
         {
             if (Directory.Exists(_tempFolderPath))
+            {
                 Directory.Delete(_tempFolderPath, true);
+            }
+
             if (File.Exists(_testDatabasePath))
+            {
                 File.Delete(_testDatabasePath);
+            }
         }
         catch { /* Ignore cleanup errors */ }
     }
@@ -49,15 +46,15 @@ public class RealTimeFileScanIntegrationTests : IDisposable
     private void CreateTestFolderStructure()
     {
         // Create subdirectories
-        var docsFolder = Path.Combine(_tempFolderPath, "Documents");
-        var imagesFolder = Path.Combine(_tempFolderPath, "Images");
-        var executablesFolder = Path.Combine(_tempFolderPath, "Executables");
-        var nestedFolder = Path.Combine(_tempFolderPath, "Nested", "SubFolder", "Deep");
+        string docsFolder = Path.Combine(_tempFolderPath, "Documents");
+        string imagesFolder = Path.Combine(_tempFolderPath, "Images");
+        string executablesFolder = Path.Combine(_tempFolderPath, "Executables");
+        string nestedFolder = Path.Combine(_tempFolderPath, "Nested", "SubFolder", "Deep");
 
-        Directory.CreateDirectory(docsFolder);
-        Directory.CreateDirectory(imagesFolder);
-        Directory.CreateDirectory(executablesFolder);
-        Directory.CreateDirectory(nestedFolder);
+        _ = Directory.CreateDirectory(docsFolder);
+        _ = Directory.CreateDirectory(imagesFolder);
+        _ = Directory.CreateDirectory(executablesFolder);
+        _ = Directory.CreateDirectory(nestedFolder);
 
         // Create text files in root
         CreateTestFile(Path.Combine(_tempFolderPath, "file1.txt"), "Root text file 1");
@@ -109,12 +106,12 @@ public class RealTimeFileScanIntegrationTests : IDisposable
     {
         // Arrange
         CreateTestFolderStructure();
-        var fileScanner = new FileScanner();
+        FileScanner fileScanner = new();
 
         // Act
         System.Diagnostics.Debug.WriteLine($"[TEST] Scanning folder: {_tempFolderPath}");
-        var scanProgress = new Progress<ScanProgress>();
-        var scannedFiles = await fileScanner.ScanAsync(_tempFolderPath, options: null, progress: scanProgress);
+        Progress<ScanProgress> scanProgress = new();
+        List<FileEntry> scannedFiles = await fileScanner.ScanAsync(_tempFolderPath, options: null, progress: scanProgress);
 
         // Assert
         Assert.NotNull(scannedFiles);
@@ -122,7 +119,7 @@ public class RealTimeFileScanIntegrationTests : IDisposable
         Assert.True(scannedFiles.Count >= 15, $"Expected at least 15 files, got {scannedFiles.Count}");
 
         System.Diagnostics.Debug.WriteLine($"[TEST] ✓ Scanner found {scannedFiles.Count} files");
-        foreach (var file in scannedFiles.Take(5))
+        foreach (FileEntry? file in scannedFiles.Take(5))
         {
             System.Diagnostics.Debug.WriteLine($"[TEST]   - {file.FileName}");
         }
@@ -136,8 +133,8 @@ public class RealTimeFileScanIntegrationTests : IDisposable
     {
         // Arrange
         CreateTestFolderStructure();
-        var fileResults = new ObservableCollection<FileEntry>();
-        var testFiles = new[]
+        ObservableCollection<FileEntry> fileResults = [];
+        FileEntry[] testFiles = new[]
         {
             new FileEntry { Id = 1, FileName = "file1.txt", FullPath = Path.Combine(_tempFolderPath, "file1.txt"), SizeBytes = 100, FileType = ".txt", DirectoryPath = _tempFolderPath },
             new FileEntry { Id = 2, FileName = "file2.txt", FullPath = Path.Combine(_tempFolderPath, "file2.txt"), SizeBytes = 200, FileType = ".txt", DirectoryPath = _tempFolderPath },
@@ -145,7 +142,7 @@ public class RealTimeFileScanIntegrationTests : IDisposable
         };
 
         // Act
-        foreach (var file in testFiles)
+        foreach (FileEntry? file in testFiles)
         {
             fileResults.Add(file);
         }
@@ -164,43 +161,43 @@ public class RealTimeFileScanIntegrationTests : IDisposable
     {
         // Arrange
         CreateTestFolderStructure();
-        var dbOptions = CreateTestDbOptions();
+        DbContextOptions<FileVaultContext> dbOptions = CreateTestDbOptions();
 
         // Create database and apply migrations
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            await context.Database.EnsureCreatedAsync();
+            _ = await context.Database.EnsureCreatedAsync();
         }
 
         // Create scan job and files
-        var scanJob = new ScanJob { StartPath = _tempFolderPath, Status = "Completed", IsRecursive = true, StartedAt = DateTime.UtcNow };
-        var testFiles = new[]
+        ScanJob scanJob = new() { StartPath = _tempFolderPath, Status = "Completed", IsRecursive = true, StartedAt = DateTime.UtcNow };
+        FileEntry[] testFiles = new[]
         {
             new FileEntry { FileName = "file1.txt", FullPath = Path.Combine(_tempFolderPath, "file1.txt"), SizeBytes = 100, FileType = ".txt", DirectoryPath = _tempFolderPath, IsOnDisk = true },
             new FileEntry { FileName = "file2.txt", FullPath = Path.Combine(_tempFolderPath, "file2.txt"), SizeBytes = 200, FileType = ".txt", DirectoryPath = _tempFolderPath, IsOnDisk = true },
         };
 
         // Act: Save to database
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            context.ScanJobs.Add(scanJob);
-            await context.SaveChangesAsync();
+            _ = context.ScanJobs.Add(scanJob);
+            _ = await context.SaveChangesAsync();
 
-            foreach (var file in testFiles)
+            foreach (FileEntry? file in testFiles)
             {
                 file.ScanJobId = scanJob.Id;
-                context.FileEntries.Add(file);
+                _ = context.FileEntries.Add(file);
             }
-            await context.SaveChangesAsync();
+            _ = await context.SaveChangesAsync();
         }
 
         // Assert: Retrieve from database
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            var retrievedJob = await context.ScanJobs.FirstOrDefaultAsync();
+            ScanJob? retrievedJob = await context.ScanJobs.FirstOrDefaultAsync();
             Assert.NotNull(retrievedJob);
 
-            var retrievedFiles = await context.FileEntries.Where(f => f.ScanJobId == retrievedJob.Id).ToListAsync();
+            List<FileEntry> retrievedFiles = await context.FileEntries.Where(f => f.ScanJobId == retrievedJob.Id).ToListAsync();
             Assert.Equal(2, retrievedFiles.Count);
             System.Diagnostics.Debug.WriteLine($"[TEST] ✓ Database successfully saved and retrieved {retrievedFiles.Count} files");
         }
@@ -215,36 +212,36 @@ public class RealTimeFileScanIntegrationTests : IDisposable
     {
         // Arrange
         CreateTestFolderStructure();
-        var fileScanner = new FileScanner();
-        var fileResults = new ObservableCollection<FileEntry>();
-        var dbOptions = CreateTestDbOptions();
+        FileScanner fileScanner = new();
+        ObservableCollection<FileEntry> fileResults = [];
+        DbContextOptions<FileVaultContext> dbOptions = CreateTestDbOptions();
 
         // Create and initialize database
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            await context.Database.EnsureCreatedAsync();
+            _ = await context.Database.EnsureCreatedAsync();
         }
 
         // Act 1: Scan files
         System.Diagnostics.Debug.WriteLine("[TEST] Phase 1: Scanning files...");
-        var scanProgress = new Progress<ScanProgress>();
-        var scannedFiles = await fileScanner.ScanAsync(_tempFolderPath, options: null, progress: scanProgress);
+        Progress<ScanProgress> scanProgress = new();
+        List<FileEntry> scannedFiles = await fileScanner.ScanAsync(_tempFolderPath, options: null, progress: scanProgress);
         System.Diagnostics.Debug.WriteLine($"[TEST] ✓ Scanner returned {scannedFiles.Count} files");
 
         // Act 2: Create scan job in database
         System.Diagnostics.Debug.WriteLine("[TEST] Phase 2: Creating scan job...");
         ScanJob scanJob;
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            scanJob = new ScanJob 
-            { 
-                StartPath = _tempFolderPath, 
-                Status = "Scanning", 
-                IsRecursive = true, 
+            scanJob = new ScanJob
+            {
+                StartPath = _tempFolderPath,
+                Status = "Scanning",
+                IsRecursive = true,
                 StartedAt = DateTime.UtcNow
             };
-            context.ScanJobs.Add(scanJob);
-            await context.SaveChangesAsync();
+            _ = context.ScanJobs.Add(scanJob);
+            _ = await context.SaveChangesAsync();
         }
         System.Diagnostics.Debug.WriteLine($"[TEST] ✓ Created scan job with ID {scanJob.Id}");
 
@@ -252,24 +249,24 @@ public class RealTimeFileScanIntegrationTests : IDisposable
         System.Diagnostics.Debug.WriteLine("[TEST] Phase 3: Saving files one-at-a-time...");
         if (scannedFiles.Count > 0)
         {
-            using (var context = new FileVaultContext(dbOptions))
+            using FileVaultContext context = new(dbOptions);
+            foreach (FileEntry file in scannedFiles)
             {
-                foreach (var file in scannedFiles)
+                try
                 {
-                    try
-                    {
-                        file.ScanJobId = scanJob.Id;
-                        context.FileEntries.Add(file);
-                        await context.SaveChangesAsync();
-                        fileResults.Add(file);
+                    file.ScanJobId = scanJob.Id;
+                    _ = context.FileEntries.Add(file);
+                    _ = await context.SaveChangesAsync();
+                    fileResults.Add(file);
 
-                        if (fileResults.Count % 5 == 0)
-                            System.Diagnostics.Debug.WriteLine($"[TEST]   Saved {fileResults.Count} files so far...");
-                    }
-                    catch (Exception ex)
+                    if (fileResults.Count % 5 == 0)
                     {
-                        System.Diagnostics.Debug.WriteLine($"[TEST] ✗ Error saving file {file.FileName}: {ex.Message}");
+                        System.Diagnostics.Debug.WriteLine($"[TEST]   Saved {fileResults.Count} files so far...");
                     }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[TEST] ✗ Error saving file {file.FileName}: {ex.Message}");
                 }
             }
         }
@@ -281,19 +278,19 @@ public class RealTimeFileScanIntegrationTests : IDisposable
         System.Diagnostics.Debug.WriteLine($"[TEST] ✓ FileResults collection contains {fileResults.Count} files");
 
         // Assert 2: Database contains files
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            var dbFileCount = await context.FileEntries.Where(f => f.ScanJobId == scanJob.Id).CountAsync();
+            int dbFileCount = await context.FileEntries.Where(f => f.ScanJobId == scanJob.Id).CountAsync();
             Assert.Equal(fileResults.Count, dbFileCount);
             System.Diagnostics.Debug.WriteLine($"[TEST] ✓ Database contains {dbFileCount} files");
         }
 
         // Assert 3: Collection items match database items
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            var dbFiles = await context.FileEntries.Where(f => f.ScanJobId == scanJob.Id).ToListAsync();
-            var collectionFileNames = fileResults.Select(f => f.FileName).OrderBy(n => n).ToList();
-            var dbFileNames = dbFiles.Select(f => f.FileName).OrderBy(n => n).ToList();
+            List<FileEntry> dbFiles = await context.FileEntries.Where(f => f.ScanJobId == scanJob.Id).ToListAsync();
+            List<string> collectionFileNames = fileResults.Select(f => f.FileName).OrderBy(n => n).ToList();
+            List<string> dbFileNames = dbFiles.Select(f => f.FileName).OrderBy(n => n).ToList();
 
             Assert.Equal(collectionFileNames, dbFileNames);
             System.Diagnostics.Debug.WriteLine($"[TEST] ✓ Collection and database file names match");
@@ -308,20 +305,22 @@ public class RealTimeFileScanIntegrationTests : IDisposable
     public void ObservableCollection_RaisesChangedNotification_WhenItemsAdded()
     {
         // Arrange
-        var fileResults = new ObservableCollection<FileEntry>();
-        var collectionChangedEventCount = 0;
-        var addedItemCount = 0;
+        ObservableCollection<FileEntry> fileResults = [];
+        int collectionChangedEventCount = 0;
+        int addedItemCount = 0;
 
         fileResults.CollectionChanged += (s, e) =>
         {
             collectionChangedEventCount++;
             if (e.NewItems != null)
+            {
                 addedItemCount += e.NewItems.Count;
+            }
 
             System.Diagnostics.Debug.WriteLine($"[TEST] Collection changed event #{collectionChangedEventCount}, NewItems: {e.NewItems?.Count ?? 0}");
         };
 
-        var testFiles = new[]
+        FileEntry[] testFiles = new[]
         {
             new FileEntry { Id = 1, FileName = "file1.txt", FullPath = "/test/file1.txt", SizeBytes = 100, FileType = ".txt" },
             new FileEntry { Id = 2, FileName = "file2.txt", FullPath = "/test/file2.txt", SizeBytes = 200, FileType = ".txt" },
@@ -329,7 +328,7 @@ public class RealTimeFileScanIntegrationTests : IDisposable
         };
 
         // Act
-        foreach (var file in testFiles)
+        foreach (FileEntry? file in testFiles)
         {
             fileResults.Add(file);
         }
@@ -353,61 +352,63 @@ public class RealTimeFileScanIntegrationTests : IDisposable
         System.Diagnostics.Debug.WriteLine($"[TRACE] 1. Created test folder: {_tempFolderPath}");
         System.Diagnostics.Debug.WriteLine($"[TRACE]    Files created: {Directory.GetFiles(_tempFolderPath, "*", SearchOption.AllDirectories).Length}");
 
-        var fileScanner = new FileScanner();
-        var fileResults = new ObservableCollection<FileEntry>();
-        var dbOptions = CreateTestDbOptions();
+        FileScanner fileScanner = new();
+        ObservableCollection<FileEntry> fileResults = [];
+        DbContextOptions<FileVaultContext> dbOptions = CreateTestDbOptions();
 
         // Initialize database
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            await context.Database.EnsureCreatedAsync();
+            _ = await context.Database.EnsureCreatedAsync();
         }
         System.Diagnostics.Debug.WriteLine($"[TRACE] 2. Database created: {_testDatabasePath}");
 
         // Scan
-        var scanProgress = new Progress<ScanProgress>();
-        var scannedFiles = await fileScanner.ScanAsync(_tempFolderPath, options: null, progress: scanProgress);
+        Progress<ScanProgress> scanProgress = new();
+        List<FileEntry> scannedFiles = await fileScanner.ScanAsync(_tempFolderPath, options: null, progress: scanProgress);
         System.Diagnostics.Debug.WriteLine($"[TRACE] 3. Scanner completed: {scannedFiles.Count} files found");
 
         // Create scan job
         ScanJob scanJob;
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            scanJob = new ScanJob 
-            { 
-                StartPath = _tempFolderPath, 
-                Status = "Scanning", 
-                IsRecursive = true, 
+            scanJob = new ScanJob
+            {
+                StartPath = _tempFolderPath,
+                Status = "Scanning",
+                IsRecursive = true,
                 StartedAt = DateTime.UtcNow
             };
-            context.ScanJobs.Add(scanJob);
-            await context.SaveChangesAsync();
+            _ = context.ScanJobs.Add(scanJob);
+            _ = await context.SaveChangesAsync();
         }
         System.Diagnostics.Debug.WriteLine($"[TRACE] 4. Scan job created with ID: {scanJob.Id}");
 
         // Save files one-at-a-time
         System.Diagnostics.Debug.WriteLine("[TRACE] 5. Beginning one-at-a-time file save...");
         int savedCount = 0;
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            foreach (var file in scannedFiles)
+            foreach (FileEntry file in scannedFiles)
             {
                 file.ScanJobId = scanJob.Id;
-                context.FileEntries.Add(file);
-                await context.SaveChangesAsync();
+                _ = context.FileEntries.Add(file);
+                _ = await context.SaveChangesAsync();
                 fileResults.Add(file);
                 savedCount++;
 
                 if (savedCount <= 3 || savedCount % 5 == 0)
+                {
                     System.Diagnostics.Debug.WriteLine($"[TRACE]    Saved {savedCount}/{scannedFiles.Count}: {file.FileName}");
+                }
             }
         }
         System.Diagnostics.Debug.WriteLine($"[TRACE] 6. All files saved: {savedCount} files in collection, {fileResults.Count} in observable");
 
         // Verify database
-        using (var context = new FileVaultContext(dbOptions))
+        using (FileVaultContext context = new(dbOptions))
         {
-            var dbCount = await context.FileEntries.Where(f => f.ScanJobId == scanJob.Id).CountAsync();
+            int dbCount = await context.FileEntries.Where(f => f.ScanJobId == scanJob.Id).CountAsync();
             System.Diagnostics.Debug.WriteLine($"[TRACE] 7. Database verification: {dbCount} files in database");
         }
 

@@ -1,10 +1,9 @@
-using FileVault.Core.Services;
 using FileVault.Core.Scanning;
+using FileVault.Core.Services;
 using FileVault.Data.Models;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Moq;
-using Xunit;
 
 namespace FileVault.Tests.UI;
 
@@ -123,7 +122,7 @@ public class MainWindowViewModelFilterTests
     public void T34_PropertyChanged_OnFilterUpdate_RaisesEvent()
     {
         // Arrange
-        var changedProperties = new List<string>();
+        List<string> changedProperties = [];
         _viewModel.PropertyChanged += (s, e) => changedProperties.Add(e.PropertyName ?? "");
 
         // Act
@@ -141,20 +140,22 @@ public class MainWindowViewModelFilterTests
     public async Task T35_ApplyFiltersAsync_WithNamePattern_FiltersResults()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "report.txt" },
             new FileEntry { FileName = "data.csv" }
-        };
-        var filtered = new List<FileEntry> { files[0] };
+        ];
+        List<FileEntry> filtered = [files[0]];
 
-        _filterServiceMock
+        _ = _filterServiceMock
             .Setup(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(filtered);
 
         // Add files to ViewModel
-        foreach (var file in files)
+        foreach (FileEntry file in files)
+        {
             _viewModel.FileResults.Add(new FileEntryViewModel(file));
+        }
 
         _viewModel.NameFilter = "report*";
 
@@ -173,19 +174,21 @@ public class MainWindowViewModelFilterTests
     public async Task T36_ApplyFiltersAsync_WithSizeRange_FiltersResults()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "small.txt", SizeBytes = 100 },
             new FileEntry { FileName = "large.txt", SizeBytes = 10000 }
-        };
-        var filtered = new List<FileEntry> { files[1] };
+        ];
+        List<FileEntry> filtered = [files[1]];
 
-        _filterServiceMock
+        _ = _filterServiceMock
             .Setup(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(filtered);
 
-        foreach (var file in files)
+        foreach (FileEntry file in files)
+        {
             _viewModel.FileResults.Add(new FileEntryViewModel(file));
+        }
 
         _viewModel.MinSizeFilter = 5000;
 
@@ -193,27 +196,29 @@ public class MainWindowViewModelFilterTests
         await _viewModel.ApplyFiltersAsync();
 
         // Assert
-        Assert.Single(_viewModel.FilteredResults);
+        _ = Assert.Single(_viewModel.FilteredResults);
     }
 
     [Fact]
     public async Task T37_ApplyFiltersAsync_MultipleCriteria_AppliesAll()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "report.txt", SizeBytes = 2000, IsCloudFile = false },
             new FileEntry { FileName = "report.pdf", SizeBytes = 5000, IsCloudFile = true },
             new FileEntry { FileName = "data.csv", SizeBytes = 1000, IsCloudFile = false }
-        };
-        var filtered = new List<FileEntry> { files[0] };
+        ];
+        List<FileEntry> filtered = [files[0]];
 
-        _filterServiceMock
+        _ = _filterServiceMock
             .Setup(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(filtered);
 
-        foreach (var file in files)
+        foreach (FileEntry file in files)
+        {
             _viewModel.AddFileResult(file);
+        }
 
         _viewModel.NameFilter = "report*";
         _viewModel.MinSizeFilter = 1000;
@@ -223,7 +228,7 @@ public class MainWindowViewModelFilterTests
         await _viewModel.ApplyFiltersAsync();
 
         // Assert
-        Assert.Single(_viewModel.FilteredResults);
+        _ = Assert.Single(_viewModel.FilteredResults);
     }
 
     [Fact]
@@ -247,19 +252,21 @@ public class MainWindowViewModelFilterTests
     public async Task T39_ApplyFiltersAsync_UpdatesFilterSummary()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "file1.txt" },
             new FileEntry { FileName = "file2.txt" }
-        };
-        var filtered = new List<FileEntry> { files[0] };
+        ];
+        List<FileEntry> filtered = [files[0]];
 
-        _filterServiceMock
+        _ = _filterServiceMock
             .Setup(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(filtered);
 
-        foreach (var file in files)
+        foreach (FileEntry file in files)
+        {
             _viewModel.AddFileResult(file);
+        }
 
         _viewModel.NameFilter = "file1*";
 
@@ -275,10 +282,10 @@ public class MainWindowViewModelFilterTests
     public async Task T40_ApplyFiltersAsync_WithCancellation_Completes()
     {
         // Arrange
-        var files = new List<FileEntry> { new FileEntry { FileName = "file.txt" } };
-        var cts = new CancellationTokenSource();
+        List<FileEntry> files = [new FileEntry { FileName = "file.txt" }];
+        CancellationTokenSource cts = new();
 
-        _filterServiceMock
+        _ = _filterServiceMock
             .Setup(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(files);
 
@@ -303,9 +310,9 @@ public class MainWindowViewModelFilterTests
     public async Task T41_ApplyFiltersAsync_NoFileResults_ShowsEmptyFiltered()
     {
         // Arrange
-        _filterServiceMock
+        _ = _filterServiceMock
             .Setup(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<FileEntry>());
+            .ReturnsAsync([]);
 
         _viewModel.NameFilter = "nonexistent*";
 
@@ -326,7 +333,7 @@ public class MainWindowViewModelFilterTests
         _viewModel.CloudFilesOnly = true;
 
         // Assert
-        var criteria = _viewModel.FilterCriteria;
+        FilterCriteria criteria = _viewModel.FilterCriteria;
         Assert.NotNull(criteria);
     }
 
@@ -334,31 +341,33 @@ public class MainWindowViewModelFilterTests
     public async Task T43_ApplyFiltersAsync_MultipleApplications_ReplacesPreviousResults()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new FileEntry { FileName = "report.txt" },
             new FileEntry { FileName = "summary.txt" }
-        };
+        ];
 
-        var filtered1 = new List<FileEntry> { files[0] };
-        var filtered2 = new List<FileEntry> { files[1] };
+        List<FileEntry> filtered1 = [files[0]];
+        List<FileEntry> filtered2 = [files[1]];
 
-        _filterServiceMock
+        _ = _filterServiceMock
             .SetupSequence(x => x.ApplyFiltersAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<FilterCriteria>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(filtered1)
             .ReturnsAsync(filtered2);
 
-        foreach (var file in files)
+        foreach (FileEntry file in files)
+        {
             _viewModel.AddFileResult(file);
+        }
 
         // Act
         _viewModel.NameFilter = "report*";
         await _viewModel.ApplyFiltersAsync();
-        var firstCount = _viewModel.FilteredResults.Count;
+        int firstCount = _viewModel.FilteredResults.Count;
 
         _viewModel.NameFilter = "summary*";
         await _viewModel.ApplyFiltersAsync();
-        var secondCount = _viewModel.FilteredResults.Count;
+        int secondCount = _viewModel.FilteredResults.Count;
 
         // Assert
         Assert.Equal(1, firstCount);
@@ -372,7 +381,7 @@ public class MainWindowViewModelFilterTests
         _viewModel.ExtensionFilter = ".txt,.pdf,.docx";
 
         // Act
-        var extensions = _viewModel.ExtensionFilter
+        List<string> extensions = _viewModel.ExtensionFilter
             .Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(e => e.Trim())
             .ToList();
@@ -425,8 +434,8 @@ public class MainWindowViewModelFilterTests
     [Fact]
     public void MinSizeFilter_SetValue_RaisesPropertyChanged()
     {
-        var raised = false;
-        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.MinSizeFilter)) raised = true; };
+        bool raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.MinSizeFilter)) { raised = true; } };
 
         _viewModel.MinSizeFilter = 1024;
 
@@ -437,8 +446,8 @@ public class MainWindowViewModelFilterTests
     [Fact]
     public void MaxSizeFilter_SetValue_RaisesPropertyChanged()
     {
-        var raised = false;
-        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.MaxSizeFilter)) raised = true; };
+        bool raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.MaxSizeFilter)) { raised = true; } };
 
         _viewModel.MaxSizeFilter = 1048576;
 
@@ -449,9 +458,9 @@ public class MainWindowViewModelFilterTests
     [Fact]
     public void FromDate_SetValue_RaisesPropertyChanged()
     {
-        var raised = false;
-        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.FromDate)) raised = true; };
-        var date = new DateTime(2024, 1, 1);
+        bool raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.FromDate)) { raised = true; } };
+        DateTime date = new(2024, 1, 1);
 
         _viewModel.FromDate = date;
 
@@ -462,9 +471,9 @@ public class MainWindowViewModelFilterTests
     [Fact]
     public void ToDate_SetValue_RaisesPropertyChanged()
     {
-        var raised = false;
-        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.ToDate)) raised = true; };
-        var date = new DateTime(2024, 12, 31);
+        bool raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.ToDate)) { raised = true; } };
+        DateTime date = new(2024, 12, 31);
 
         _viewModel.ToDate = date;
 
@@ -475,8 +484,8 @@ public class MainWindowViewModelFilterTests
     [Fact]
     public void CloudFilesOnly_SetTrue_RaisesPropertyChanged()
     {
-        var raised = false;
-        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.CloudFilesOnly)) raised = true; };
+        bool raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.CloudFilesOnly)) { raised = true; } };
 
         _viewModel.CloudFilesOnly = true;
 
@@ -487,8 +496,8 @@ public class MainWindowViewModelFilterTests
     [Fact]
     public void LocalFilesOnly_SetTrue_RaisesPropertyChanged()
     {
-        var raised = false;
-        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.LocalFilesOnly)) raised = true; };
+        bool raised = false;
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(_viewModel.LocalFilesOnly)) { raised = true; } };
 
         _viewModel.LocalFilesOnly = true;
 

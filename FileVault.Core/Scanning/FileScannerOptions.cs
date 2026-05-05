@@ -24,22 +24,22 @@ public class FileScannerOptions
     /// If empty, all extensions are included. Use with leading dot: ".txt", ".pdf"
     /// Default: empty list (all files)
     /// </summary>
-    public List<string> IncludeExtensions { get; set; } = new();
+    public List<string> IncludeExtensions { get; set; } = [];
 
     /// <summary>
     /// Gets or sets file extensions to exclude.
     /// Use with leading dot: ".tmp", ".bak". Takes precedence over IncludeExtensions.
     /// Default: empty list (nothing excluded)
     /// </summary>
-    public List<string> ExcludeExtensions { get; set; } = new();
+    public List<string> ExcludeExtensions { get; set; } = [];
 
     /// <summary>
     /// Gets or sets folder names to exclude from scanning.
     /// Example: "System Volume Information", "$RECYCLE.BIN", "node_modules"
     /// Default: common system folders
     /// </summary>
-    public List<string> ExcludeFolders { get; set; } = new()
-    {
+    public List<string> ExcludeFolders { get; set; } =
+    [
         "System Volume Information",
         "$RECYCLE.BIN",
         ".git",
@@ -48,7 +48,7 @@ public class FileScannerOptions
         ".vs",
         "bin",
         "obj"
-    };
+    ];
 
     /// <summary>
     /// Gets or sets the minimum file size to include (in bytes).

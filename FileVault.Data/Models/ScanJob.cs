@@ -28,5 +28,5 @@ public class ScanJob
     public bool IsRecursive { get; set; } = true;
 
     /// <summary>Navigation property: Files found in this scan.</summary>
-    public virtual ICollection<FileEntry> FileEntries { get; set; } = new List<FileEntry>();
+    public virtual ICollection<FileEntry> FileEntries { get; set; } = [];
 }

@@ -4,7 +4,6 @@ using FileVault.Data.Models;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Moq;
-using Xunit;
 
 namespace FileVault.Tests.UI;
 
@@ -52,7 +51,7 @@ public class MainWindowViewModelDuplicateTests
         _viewModel.FileResults.Clear();
 
         // Act
-        var canExecute = ((RelayCommand)_viewModel.DetectDuplicatesCommand).CanExecute(null);
+        bool canExecute = ((RelayCommand)_viewModel.DetectDuplicatesCommand).CanExecute(null);
 
         // Assert
         Assert.False(canExecute);
@@ -68,9 +67,29 @@ public class MainWindowViewModelDuplicateTests
         _viewModel.FileResults.Add(new FileEntryViewModel(new FileEntry { FileName = "file1.txt" }));
 
         // Act
-        var canExecute = ((RelayCommand)_viewModel.DetectDuplicatesCommand).CanExecute(null);
+        bool canExecute = ((RelayCommand)_viewModel.DetectDuplicatesCommand).CanExecute(null);
 
         // Assert
+        Assert.True(canExecute);
+    }
+
+    [Fact]
+    public void QuickIdentifyDuplicatesCommand_WithFiles_IsEnabled()
+    {
+        _viewModel.FileResults.Add(new FileEntryViewModel(new FileEntry { FileName = "file1.txt" }));
+
+        bool canExecute = ((RelayCommand)_viewModel.QuickIdentifyDuplicatesCommand).CanExecute(null);
+
+        Assert.True(canExecute);
+    }
+
+    [Fact]
+    public void ConfirmDuplicatesCommand_WithFiles_IsEnabled()
+    {
+        _viewModel.FileResults.Add(new FileEntryViewModel(new FileEntry { FileName = "file1.txt" }));
+
+        bool canExecute = ((RelayCommand)_viewModel.ConfirmDuplicatesCommand).CanExecute(null);
+
         Assert.True(canExecute);
     }
 
@@ -96,12 +115,11 @@ public class MainWindowViewModelDuplicateTests
     [Fact]
     public void TotalDuplicateGroups_PropertyNotification_WorksCorrectly()
     {
-        // Arrange
-        var propertyChanged = false;
         _viewModel.PropertyChanged += (s, e) =>
         {
             if (e.PropertyName == nameof(MainWindowViewModel.TotalDuplicateGroups))
-                propertyChanged = true;
+            {
+            }
         };
 
         // Act
@@ -119,39 +137,64 @@ public class MainWindowViewModelDuplicateTests
     public void DuplicateGroups_Collection_CanBePopulated()
     {
         // Arrange
-        var group1 = new DuplicateGroup
+        DuplicateGroup group1 = new()
         {
             FileHash = "hash1",
             FileSizeBytes = 1000,
-            Files = new List<FileEntry>
-            {
+            Files =
+            [
                 new() { FileName = "file1.txt" },
                 new() { FileName = "file2.txt" }
-            }
+            ]
         };
 
         // Act
         _viewModel.DuplicateGroups.Add(group1);
 
         // Assert
-        Assert.Single(_viewModel.DuplicateGroups);
+        _ = Assert.Single(_viewModel.DuplicateGroups);
         Assert.Equal(2, _viewModel.DuplicateGroups[0].Files.Count);
+    }
+
+    [Fact]
+    public void DuplicateDetectionStageSummary_ReflectsCandidateAndConfirmedCounts()
+    {
+        _viewModel.DuplicateGroups.Add(new DuplicateGroup
+        {
+            FileHash = "candidate",
+            FileSizeBytes = 100,
+            IsQuickPrefilterCandidate = true,
+            IsFullyConfirmed = false,
+            Files = [new() { FileName = "a.txt" }, new() { FileName = "b.txt" }]
+        });
+
+        _viewModel.DuplicateGroups.Add(new DuplicateGroup
+        {
+            FileHash = "confirmed",
+            FileSizeBytes = 100,
+            IsQuickPrefilterCandidate = true,
+            IsFullyConfirmed = true,
+            Files = [new() { FileName = "c.txt" }, new() { FileName = "d.txt" }]
+        });
+
+        Assert.Contains("Step 1 candidates: 1", _viewModel.DuplicateDetectionStageSummary);
+        Assert.Contains("Step 2 confirmed: 1", _viewModel.DuplicateDetectionStageSummary);
     }
 
     /// <summary>
     /// Test: FormattedWastedSpace displays correctly for various byte amounts.
     /// </summary>
-    [Theory]
+    [Fact]
     [InlineData(512)]
     [InlineData(1024 * 1024)]  // 1 MB
     [InlineData(1024 * 1024 * 1024)]  // 1 GB
-    public void FormattedWastedSpace_VariousSizes_DisplaysCorrectFormat(long bytes)
+    public void FormattedWastedSpace_VariousSizes_DisplaysCorrectFormat()
     {
         // Arrange
-        var initialWasted = _viewModel.TotalWastedSpaceBytes;
+        _ = _viewModel.TotalWastedSpaceBytes;
 
         // Act
-        var formatted = _viewModel.FormattedWastedSpace;
+        string formatted = _viewModel.FormattedWastedSpace;
 
         // Assert
         Assert.NotNull(formatted);
@@ -165,19 +208,21 @@ public class MainWindowViewModelDuplicateTests
     public async Task DetectDuplicatesAsync_ShowsStatusMessage()
     {
         // Arrange
-        var files = new List<FileEntry>
-        {
+        List<FileEntry> files =
+        [
             new() { FileName = "file1.txt", FullPath = "C:\\file1.txt", SizeBytes = 100 }
-        };
+        ];
 
-        foreach (var file in files)
+        foreach (FileEntry file in files)
+        {
             _viewModel.FileResults.Add(new FileEntryViewModel(file));
+        }
 
-        _duplicateService
+        _ = _duplicateService
             .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<DuplicateGroup>());
+            .ReturnsAsync([]);
 
-        _duplicateService
+        _ = _duplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
             .Returns(new DuplicateStatistics
             {
@@ -196,281 +241,353 @@ public class MainWindowViewModelDuplicateTests
         Assert.NotNull(_viewModel.StatusMessage);
     }
 
-    /// <summary>
-         /// Test: Duplicate statistics are calculated correctly.
-        /// </summary>
-        [Fact]
-        public void DuplicateStatistics_CalculationAndDisplay_IsAccurate()
+    [Fact]
+    public async Task QuickIdentifyDuplicatesAsync_ShowsStep1StatusMessage()
+    {
+        FileEntry file = new() { FileName = "file1.txt", FullPath = "C:\\file1.txt", SizeBytes = 100 };
+        _viewModel.FileResults.Add(new FileEntryViewModel(file));
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        _ = _duplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics());
+
+        await _viewModel.QuickIdentifyDuplicatesAsync();
+
+        Assert.Contains("Step 1", _viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ConfirmDuplicatesAsync_ShowsStep2StatusMessage()
+    {
+        FileEntry file = new() { FileName = "file1.txt", FullPath = "C:\\file1.txt", SizeBytes = 100 };
+        _viewModel.FileResults.Add(new FileEntryViewModel(file));
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        _ = _duplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics());
+
+        await _viewModel.ConfirmDuplicatesAsync();
+
+        Assert.Contains("Step 2", _viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task QuickIdentifyDuplicatesAsync_MapsCandidateDuplicates_ToCandidateVisualState()
+    {
+        FileEntry file1 = new() { Id = 1, FileName = "cloud1.txt", FullPath = "C:\\cloud1.txt", SizeBytes = 100 };
+        FileEntry file2 = new() { Id = 2, FileName = "cloud2.txt", FullPath = "C:\\cloud2.txt", SizeBytes = 100 };
+
+        _viewModel.AddFileResult(file1);
+        _viewModel.AddFileResult(file2);
+
+        DuplicateGroup group = new()
         {
-            // Arrange
-            var group1 = new DuplicateGroup
-            {
-                FileHash = "hash1",
-                FileSizeBytes = 1000,
-                Files = new List<FileEntry>
-                {
-                    new() { FileName = "file1.txt" },
+            FileSizeBytes = 100,
+            Files = [file1, file2],
+            IsQuickPrefilterCandidate = true,
+            IsFullyConfirmed = false
+        };
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([group]);
+
+        _ = _duplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics { TotalDuplicateGroups = 1 });
+
+        await _viewModel.QuickIdentifyDuplicatesAsync();
+
+        Assert.All(_viewModel.FileResults, fileVm =>
+        {
+            Assert.True(fileVm.IsCandidateDuplicate);
+            Assert.Equal("◌", fileVm.StatusIcon);
+        });
+    }
+
+    /// <summary>
+    /// Test: Duplicate statistics are calculated correctly.
+    /// </summary>
+    [Fact]
+    public void DuplicateStatistics_CalculationAndDisplay_IsAccurate()
+    {
+        // Arrange
+        DuplicateGroup group1 = new()
+        {
+            FileHash = "hash1",
+            FileSizeBytes = 1000,
+            Files =
+            [
+                new() { FileName = "file1.txt" },
                     new() { FileName = "file2.txt" },
                     new() { FileName = "file3.txt" }
-                }
-            };
+            ]
+        };
 
-            var group2 = new DuplicateGroup
-            {
-                FileHash = "hash2",
-                FileSizeBytes = 2000,
-                Files = new List<FileEntry>
-                {
-                    new() { FileName = "file4.txt" },
+        DuplicateGroup group2 = new()
+        {
+            FileHash = "hash2",
+            FileSizeBytes = 2000,
+            Files =
+            [
+                new() { FileName = "file4.txt" },
                     new() { FileName = "file5.txt" }
-                }
-            };
+            ]
+        };
 
-            // Act
-            _viewModel.DuplicateGroups.Add(group1);
-            _viewModel.DuplicateGroups.Add(group2);
+        // Act
+        _viewModel.DuplicateGroups.Add(group1);
+        _viewModel.DuplicateGroups.Add(group2);
 
-            var stats = new DuplicateStatistics
+        DuplicateStatistics stats = new()
+        {
+            TotalDuplicateGroups = 2,
+            TotalDuplicateFiles = 3, // (3-1) + (2-1)
+            TotalWastedSpaceBytes = 4000, // 1000*2 + 2000*1
+            LargestGroupSize = 3
+        };
+
+        // Assert
+        Assert.Equal(2, _viewModel.DuplicateGroups.Count);
+        Assert.Equal(4000, stats.TotalWastedSpaceBytes);
+    }
+
+    /// <summary>
+    /// Test: OriginalFiles collection is populated during duplicate detection.
+    /// </summary>
+    [Fact]
+    public async Task OriginalFiles_AfterDetectDuplicates_IsPopulated()
+    {
+        // Arrange
+        FileEntry file1 = new() { Id = 1, FileName = "file1.txt", FullPath = "C:\\file1.txt", SizeBytes = 100, LastModified = DateTime.UtcNow };
+        FileEntry file2 = new() { Id = 2, FileName = "file2.txt", FullPath = "C:\\file2.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(10) };
+
+        _viewModel.AddFileResult(file1);
+        _viewModel.AddFileResult(file2);
+
+        DuplicateGroup group = new()
+        {
+            FileHash = "hash1",
+            FileSizeBytes = 100,
+            Files = [file1, file2],
+            OriginalFile = file1  // file1 is marked as original
+        };
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([group]);
+
+        _ = _duplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics
+            {
+                TotalDuplicateGroups = 1,
+                TotalDuplicateFiles = 1,
+                TotalWastedSpaceBytes = 100
+            });
+
+        // Act
+        ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
+        await Task.Delay(200);
+
+        // Assert
+        _ = Assert.Single(_viewModel.OriginalFiles);
+        Assert.Equal("file1.txt", _viewModel.OriginalFiles[0].FileName);
+    }
+
+    /// <summary>
+    /// Test: OriginalFiles does not contain duplicate entries when multiple groups have the same original.
+    /// </summary>
+    [Fact]
+    public async Task OriginalFiles_WithDuplicateOriginals_NoDuplicateEntries()
+    {
+        // Arrange
+        FileEntry originalFile = new() { Id = 1, FileName = "original.txt", FullPath = "C:\\original.txt", SizeBytes = 100, LastModified = DateTime.UtcNow };
+        FileEntry file2 = new() { Id = 2, FileName = "dup1.txt", FullPath = "C:\\dup1.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(10) };
+        FileEntry file3 = new() { Id = 3, FileName = "dup2.txt", FullPath = "C:\\dup2.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(20) };
+
+        _viewModel.AddFileResult(originalFile);
+        _viewModel.AddFileResult(file2);
+        _viewModel.AddFileResult(file3);
+
+        DuplicateGroup group1 = new()
+        {
+            FileHash = "hash1",
+            FileSizeBytes = 100,
+            Files = [originalFile, file2],
+            OriginalFile = originalFile
+        };
+
+        DuplicateGroup group2 = new()
+        {
+            FileHash = "hash1",
+            FileSizeBytes = 100,
+            Files = [originalFile, file3],
+            OriginalFile = originalFile
+        };
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([group1, group2]);
+
+        _ = _duplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics
             {
                 TotalDuplicateGroups = 2,
-                TotalDuplicateFiles = 3, // (3-1) + (2-1)
-                TotalWastedSpaceBytes = 4000, // 1000*2 + 2000*1
-                LargestGroupSize = 3
-            };
+                TotalDuplicateFiles = 2,
+                TotalWastedSpaceBytes = 200
+            });
 
-            // Assert
-            Assert.Equal(2, _viewModel.DuplicateGroups.Count);
-            Assert.Equal(4000, stats.TotalWastedSpaceBytes);
-        }
+        // Act
+        ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
+        await Task.Delay(200);
 
-        /// <summary>
-        /// Test: OriginalFiles collection is populated during duplicate detection.
-        /// </summary>
-        [Fact]
-        public async Task OriginalFiles_AfterDetectDuplicates_IsPopulated()
-        {
-            // Arrange
-            var file1 = new FileEntry { Id = 1, FileName = "file1.txt", FullPath = "C:\\file1.txt", SizeBytes = 100, LastModified = DateTime.UtcNow };
-            var file2 = new FileEntry { Id = 2, FileName = "file2.txt", FullPath = "C:\\file2.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(10) };
-
-            _viewModel.AddFileResult(file1);
-            _viewModel.AddFileResult(file2);
-
-            var group = new DuplicateGroup
-            {
-                FileHash = "hash1",
-                FileSizeBytes = 100,
-                Files = new List<FileEntry> { file1, file2 },
-                OriginalFile = file1  // file1 is marked as original
-            };
-
-            _duplicateService
-                .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<DuplicateGroup> { group });
-
-            _duplicateService
-                .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
-                .Returns(new DuplicateStatistics
-                {
-                    TotalDuplicateGroups = 1,
-                    TotalDuplicateFiles = 1,
-                    TotalWastedSpaceBytes = 100
-                });
-
-            // Act
-            ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
-            await Task.Delay(200);
-
-            // Assert
-            Assert.Single(_viewModel.OriginalFiles);
-            Assert.Equal("file1.txt", _viewModel.OriginalFiles[0].FileName);
-        }
-
-        /// <summary>
-        /// Test: OriginalFiles does not contain duplicate entries when multiple groups have the same original.
-        /// </summary>
-        [Fact]
-        public async Task OriginalFiles_WithDuplicateOriginals_NoDuplicateEntries()
-        {
-            // Arrange
-            var originalFile = new FileEntry { Id = 1, FileName = "original.txt", FullPath = "C:\\original.txt", SizeBytes = 100, LastModified = DateTime.UtcNow };
-            var file2 = new FileEntry { Id = 2, FileName = "dup1.txt", FullPath = "C:\\dup1.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(10) };
-            var file3 = new FileEntry { Id = 3, FileName = "dup2.txt", FullPath = "C:\\dup2.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(20) };
-
-            _viewModel.AddFileResult(originalFile);
-            _viewModel.AddFileResult(file2);
-            _viewModel.AddFileResult(file3);
-
-            var group1 = new DuplicateGroup
-            {
-                FileHash = "hash1",
-                FileSizeBytes = 100,
-                Files = new List<FileEntry> { originalFile, file2 },
-                OriginalFile = originalFile
-            };
-
-            var group2 = new DuplicateGroup
-            {
-                FileHash = "hash1",
-                FileSizeBytes = 100,
-                Files = new List<FileEntry> { originalFile, file3 },
-                OriginalFile = originalFile
-            };
-
-            _duplicateService
-                .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<DuplicateGroup> { group1, group2 });
-
-            _duplicateService
-                .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
-                .Returns(new DuplicateStatistics
-                {
-                    TotalDuplicateGroups = 2,
-                    TotalDuplicateFiles = 2,
-                    TotalWastedSpaceBytes = 200
-                });
-
-            // Act
-            ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
-            await Task.Delay(200);
-
-            // Assert
-            Assert.Single(_viewModel.OriginalFiles);
-            Assert.Equal("original.txt", _viewModel.OriginalFiles[0].FileName);
-        }
-
-        /// <summary>
-        /// Test: OriginalFiles is cleared when duplicate detection runs again.
-        /// </summary>
-        [Fact]
-        public async Task OriginalFiles_OnMultipleDetections_IsClearedAndRepopulated()
-        {
-            // Arrange - First detection
-            var file1 = new FileEntry { Id = 1, FileName = "file1.txt", FullPath = "C:\\file1.txt", SizeBytes = 100 };
-            var file2 = new FileEntry { Id = 2, FileName = "file2.txt", FullPath = "C:\\file2.txt", SizeBytes = 100 };
-
-            _viewModel.AddFileResult(file1);
-            _viewModel.AddFileResult(file2);
-
-            var group = new DuplicateGroup
-            {
-                FileHash = "hash1",
-                FileSizeBytes = 100,
-                Files = new List<FileEntry> { file1, file2 },
-                OriginalFile = file1
-            };
-
-            _duplicateService
-                .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<DuplicateGroup> { group });
-
-            _duplicateService
-                .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
-                .Returns(new DuplicateStatistics
-                {
-                    TotalDuplicateGroups = 1,
-                    TotalDuplicateFiles = 1,
-                    TotalWastedSpaceBytes = 100
-                });
-
-            // Act - First detection
-            ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
-            await Task.Delay(200);
-
-            Assert.Single(_viewModel.OriginalFiles);
-
-            // Arrange - Second detection with different original
-            var file3 = new FileEntry { Id = 3, FileName = "file3.txt", FullPath = "C:\\file3.txt", SizeBytes = 200 };
-            var file4 = new FileEntry { Id = 4, FileName = "file4.txt", FullPath = "C:\\file4.txt", SizeBytes = 200 };
-
-            _viewModel.FileResults.Clear();
-            _viewModel.AddFileResult(file3);
-            _viewModel.AddFileResult(file4);
-
-            var group2 = new DuplicateGroup
-            {
-                FileHash = "hash2",
-                FileSizeBytes = 200,
-                Files = new List<FileEntry> { file3, file4 },
-                OriginalFile = file3
-            };
-
-            _duplicateService
-                .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<DuplicateGroup> { group2 });
-
-            // Act - Second detection
-            ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
-            await Task.Delay(200);
-
-            // Assert - Verify OriginalFiles is cleared and repopulated
-            Assert.Single(_viewModel.OriginalFiles);
-            Assert.Equal("file3.txt", _viewModel.OriginalFiles[0].FileName);
-            Assert.Equal(3, _viewModel.OriginalFiles[0].Id);
-        }
-
-        [Fact]
-        public async Task DetectDuplicatesAsync_UpdatesFileRowStatuses_ForOriginalAndDuplicateFiles()
-        {
-            var original = new FileEntry { Id = 1, FileName = "original.txt", FullPath = "C:\\original.txt", SizeBytes = 100, LastModified = DateTime.UtcNow };
-            var duplicate = new FileEntry { Id = 2, FileName = "copy.txt", FullPath = "C:\\copy.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(10) };
-
-            _viewModel.AddFileResult(original);
-            _viewModel.AddFileResult(duplicate);
-
-            var group = new DuplicateGroup
-            {
-                FileHash = "hash-status",
-                FileSizeBytes = 100,
-                Files = new List<FileEntry> { original, duplicate },
-                OriginalFile = original
-            };
-
-            _duplicateService
-                .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<DuplicateGroup> { group });
-
-            _duplicateService
-                .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
-                .Returns(new DuplicateStatistics
-                {
-                    TotalDuplicateGroups = 1,
-                    TotalDuplicateFiles = 1,
-                    TotalWastedSpaceBytes = 100
-                });
-
-            ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
-            await Task.Delay(200);
-
-            var originalVm = _viewModel.FileResults.Single(f => f.FullPath == original.FullPath);
-            var duplicateVm = _viewModel.FileResults.Single(f => f.FullPath == duplicate.FullPath);
-
-            Assert.True(originalVm.IsOriginal);
-            Assert.True(originalVm.HasDuplicates);
-            Assert.Equal("★", originalVm.StatusIcon);
-
-            Assert.True(duplicateVm.IsDuplicate);
-            Assert.True(duplicateVm.IsMarkedDuplicate);
-            Assert.Equal("⧉", duplicateVm.StatusIcon);
-        }
-
-        [Fact]
-        public void KeepAllOriginalsCommand_CanExecute_WhenOriginalFilesExist()
-        {
-            _viewModel.OriginalFiles.Add(new FileEntry { Id = 1, FileName = "original.txt", FullPath = "C:\\original.txt" });
-
-            Assert.True(_viewModel.KeepAllOriginalsCommand.CanExecute(null));
-        }
-
-        [Fact]
-        public void KeepAllOriginals_MarksAllSuggestedOriginals_ToKeep()
-        {
-            _viewModel.OriginalFiles.Add(new FileEntry { Id = 1, FileName = "original1.txt", FullPath = "C:\\original1.txt" });
-            _viewModel.OriginalFiles.Add(new FileEntry { Id = 2, FileName = "original2.txt", FullPath = "C:\\original2.txt" });
-
-            _viewModel.KeepAllOriginals();
-
-            Assert.Contains("Marked 2 suggested original files to keep.", _viewModel.StatusMessage);
-        }
+        // Assert
+        _ = Assert.Single(_viewModel.OriginalFiles);
+        Assert.Equal("original.txt", _viewModel.OriginalFiles[0].FileName);
     }
+
+    /// <summary>
+    /// Test: OriginalFiles is cleared when duplicate detection runs again.
+    /// </summary>
+    [Fact]
+    public async Task OriginalFiles_OnMultipleDetections_IsClearedAndRepopulated()
+    {
+        // Arrange - First detection
+        FileEntry file1 = new() { Id = 1, FileName = "file1.txt", FullPath = "C:\\file1.txt", SizeBytes = 100 };
+        FileEntry file2 = new() { Id = 2, FileName = "file2.txt", FullPath = "C:\\file2.txt", SizeBytes = 100 };
+
+        _viewModel.AddFileResult(file1);
+        _viewModel.AddFileResult(file2);
+
+        DuplicateGroup group = new()
+        {
+            FileHash = "hash1",
+            FileSizeBytes = 100,
+            Files = [file1, file2],
+            OriginalFile = file1
+        };
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([group]);
+
+        _ = _duplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics
+            {
+                TotalDuplicateGroups = 1,
+                TotalDuplicateFiles = 1,
+                TotalWastedSpaceBytes = 100
+            });
+
+        // Act - First detection
+        ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
+        await Task.Delay(200);
+
+        _ = Assert.Single(_viewModel.OriginalFiles);
+
+        // Arrange - Second detection with different original
+        FileEntry file3 = new() { Id = 3, FileName = "file3.txt", FullPath = "C:\\file3.txt", SizeBytes = 200 };
+        FileEntry file4 = new() { Id = 4, FileName = "file4.txt", FullPath = "C:\\file4.txt", SizeBytes = 200 };
+
+        _viewModel.FileResults.Clear();
+        _viewModel.AddFileResult(file3);
+        _viewModel.AddFileResult(file4);
+
+        DuplicateGroup group2 = new()
+        {
+            FileHash = "hash2",
+            FileSizeBytes = 200,
+            Files = [file3, file4],
+            OriginalFile = file3
+        };
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([group2]);
+
+        // Act - Second detection
+        ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
+        await Task.Delay(200);
+
+        // Assert - Verify OriginalFiles is cleared and repopulated
+        _ = Assert.Single(_viewModel.OriginalFiles);
+        Assert.Equal("file3.txt", _viewModel.OriginalFiles[0].FileName);
+        Assert.Equal(3, _viewModel.OriginalFiles[0].Id);
+    }
+
+    [Fact]
+    public async Task DetectDuplicatesAsync_UpdatesFileRowStatuses_ForOriginalAndDuplicateFiles()
+    {
+        FileEntry original = new() { Id = 1, FileName = "original.txt", FullPath = "C:\\original.txt", SizeBytes = 100, LastModified = DateTime.UtcNow };
+        FileEntry duplicate = new() { Id = 2, FileName = "copy.txt", FullPath = "C:\\copy.txt", SizeBytes = 100, LastModified = DateTime.UtcNow.AddSeconds(10) };
+
+        _viewModel.AddFileResult(original);
+        _viewModel.AddFileResult(duplicate);
+
+        DuplicateGroup group = new()
+        {
+            FileHash = "hash-status",
+            FileSizeBytes = 100,
+            Files = [original, duplicate],
+            OriginalFile = original
+        };
+
+        _ = _duplicateService
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([group]);
+
+        _ = _duplicateService
+            .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
+            .Returns(new DuplicateStatistics
+            {
+                TotalDuplicateGroups = 1,
+                TotalDuplicateFiles = 1,
+                TotalWastedSpaceBytes = 100
+            });
+
+        ((RelayCommand)_viewModel.DetectDuplicatesCommand).Execute(null);
+        await Task.Delay(200);
+
+        FileEntryViewModel originalVm = _viewModel.FileResults.Single(f => f.FullPath == original.FullPath);
+        FileEntryViewModel duplicateVm = _viewModel.FileResults.Single(f => f.FullPath == duplicate.FullPath);
+
+        Assert.True(originalVm.IsOriginal);
+        Assert.True(originalVm.HasDuplicates);
+        Assert.Equal("★", originalVm.StatusIcon);
+
+        Assert.True(duplicateVm.IsDuplicate);
+        Assert.True(duplicateVm.IsMarkedDuplicate);
+        Assert.Equal("⧉", duplicateVm.StatusIcon);
+    }
+
+    [Fact]
+    public void KeepAllOriginalsCommand_CanExecute_WhenOriginalFilesExist()
+    {
+        _viewModel.OriginalFiles.Add(new FileEntry { Id = 1, FileName = "original.txt", FullPath = "C:\\original.txt" });
+
+        Assert.True(_viewModel.KeepAllOriginalsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void KeepAllOriginals_MarksAllSuggestedOriginals_ToKeep()
+    {
+        _viewModel.OriginalFiles.Add(new FileEntry { Id = 1, FileName = "original1.txt", FullPath = "C:\\original1.txt" });
+        _viewModel.OriginalFiles.Add(new FileEntry { Id = 2, FileName = "original2.txt", FullPath = "C:\\original2.txt" });
+
+        _viewModel.KeepAllOriginals();
+
+        Assert.Contains("Marked 2 suggested original files to keep.", _viewModel.StatusMessage);
+    }
+}
 
