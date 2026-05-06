@@ -46,6 +46,16 @@ public class MainWindowViewModelExportCommandTests
 
         protected override string? BrowseForFolder()
             => _folderDialogResult;
+
+        public bool ConfirmResult { get; set; } = true;
+        protected override bool ConfirmDeleteDuplicates(int count) => ConfirmResult;
+
+        public void SetDuplicateAnalysisRunForTest(bool value)
+        {
+            typeof(MainWindowViewModel)
+                .GetProperty(nameof(HasDuplicateAnalysisRun), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)!
+                .SetValue(this, value);
+        }
     }
 
     // ── factory ───────────────────────────────────────────────────────────────
@@ -91,9 +101,25 @@ public class MainWindowViewModelExportCommandTests
                 It.IsAny<IEnumerable<DuplicateGroup>>(),
                 It.IsAny<string>(),
                 It.IsAny<string>(),
-                It.IsAny<IProgress<int>>(),
+                It.IsAny<IProgress<ExportProgressInfo>>(),
+                It.IsAny<IProgress<string>>(),
                 It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
+        _ = exportMock.Setup(e => e.ExportUniqueFilesToFolderAsync(
+                It.IsAny<IEnumerable<FileEntry>>(),
+                It.IsAny<IEnumerable<DuplicateGroup>>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<IProgress<ExportProgressInfo>>(),
+                It.IsAny<IProgress<string>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _ = exportMock.Setup(e => e.DeleteDuplicatesAsync(
+                It.IsAny<IEnumerable<DuplicateGroup>>(),
+                It.IsAny<IProgress<ExportProgressInfo>>(),
+                It.IsAny<IProgress<string>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
 
         return new TestableViewModel(
             new Mock<IFileScanner>().Object,
@@ -345,7 +371,8 @@ public class MainWindowViewModelExportCommandTests
             It.IsAny<IEnumerable<DuplicateGroup>>(),
             It.IsAny<string>(),
             It.IsAny<string>(),
-            It.IsAny<IProgress<int>>(),
+            It.IsAny<IProgress<ExportProgressInfo>>(),
+            It.IsAny<IProgress<string>>(),
             It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -359,7 +386,8 @@ public class MainWindowViewModelExportCommandTests
             It.IsAny<IEnumerable<DuplicateGroup>>(),
             @"C:\Source",
             It.IsAny<string>(),
-            It.IsAny<IProgress<int>>(),
+            It.IsAny<IProgress<ExportProgressInfo>>(),
+            It.IsAny<IProgress<string>>(),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -376,7 +404,8 @@ public class MainWindowViewModelExportCommandTests
             It.IsAny<IEnumerable<DuplicateGroup>>(),
             It.IsAny<string>(),
             It.IsAny<string>(),
-            It.IsAny<IProgress<int>>(),
+            It.IsAny<IProgress<ExportProgressInfo>>(),
+            It.IsAny<IProgress<string>>(),
             It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -385,6 +414,22 @@ public class MainWindowViewModelExportCommandTests
     {
         TestableViewModel vm = CreateVm();
         Assert.NotNull(vm.ExportDeduplicatedLibraryCommand);
+    }
+
+    [Fact]
+    public void ExportUniqueFilesCommand_IsNotNull()
+    {
+        TestableViewModel vm = CreateVm();
+        Assert.NotNull(vm.ExportUniqueFilesCommand);
+    }
+
+    [Fact]
+    public void ExportUniqueFilesCommand_IsDisabled_BeforeDuplicateAnalysisRuns()
+    {
+        TestableViewModel vm = CreateVm();
+        vm.AddFileResult(MakeFile("unique.txt"));
+
+        Assert.False(vm.ExportUniqueFilesCommand.CanExecute(null));
     }
 
     [Fact]
@@ -407,7 +452,8 @@ public class MainWindowViewModelExportCommandTests
                 It.IsAny<IEnumerable<DuplicateGroup>>(),
                 It.IsAny<string>(),
                 It.IsAny<string>(),
-                It.IsAny<IProgress<int>>(),
+                It.IsAny<IProgress<ExportProgressInfo>>(),
+                It.IsAny<IProgress<string>>(),
                 It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -422,8 +468,155 @@ public class MainWindowViewModelExportCommandTests
             It.IsAny<IEnumerable<DuplicateGroup>>(),
             @"C:\Source",
             It.IsAny<string>(),
-            It.IsAny<IProgress<int>>(),
+            It.IsAny<IProgress<ExportProgressInfo>>(),
+            It.IsAny<IProgress<string>>(),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportUniqueFilesAsync_CallsExportService()
+    {
+        Mock<IExportService> exportMock = new();
+        _ = exportMock.Setup(e => e.ExportToCsvAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _ = exportMock.Setup(e => e.ExportToJsonAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _ = exportMock.Setup(e => e.ExportDuplicatesToJsonAsync(It.IsAny<IEnumerable<DuplicateGroup>>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _ = exportMock.Setup(e => e.ExportUniqueFilesToFolderAsync(
+                It.IsAny<IEnumerable<FileEntry>>(),
+                It.IsAny<IEnumerable<DuplicateGroup>>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<IProgress<ExportProgressInfo>>(),
+                It.IsAny<IProgress<string>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        TestableViewModel vm = CreateVm(exportMock);
+        vm.FolderPath = @"C:\Source";
+        vm.AddFileResult(MakeFile("unique.txt"));
+        vm.SetDuplicateAnalysisRunForTest(true);
+
+        await vm.ExportUniqueFilesAsync();
+
+        exportMock.Verify(e => e.ExportUniqueFilesToFolderAsync(
+            It.IsAny<IEnumerable<FileEntry>>(),
+            It.IsAny<IEnumerable<DuplicateGroup>>(),
+            @"C:\Source",
+            It.IsAny<string>(),
+            It.IsAny<IProgress<ExportProgressInfo>>(),
+            It.IsAny<IProgress<string>>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        Assert.Contains("Export unique files", vm.CurrentOperationName);
+        Assert.True(vm.OperationTotalFiles > 0);
+    }
+
+    // ── DeleteDuplicatesCommand ───────────────────────────────────────────────
+
+    [Fact]
+    public void DeleteDuplicatesCommand_IsNotNull()
+    {
+        TestableViewModel vm = CreateVm();
+        Assert.NotNull(vm.DeleteDuplicatesCommand);
+    }
+
+    [Fact]
+    public void DeleteDuplicatesCommand_IsDisabled_WhenNoDuplicateGroupsWithOriginal()
+    {
+        TestableViewModel vm = CreateVm();
+        // Group with no identified original — command should be disabled
+        DuplicateGroup groupNoOriginal = new()
+        {
+            FileHash = "abc",
+            FileSizeBytes = 100,
+            Files = [MakeFile("a.txt"), MakeFile("b.txt")],
+            OriginalFile = null
+        };
+        vm.DuplicateGroups.Add(groupNoOriginal);
+        Assert.False(vm.DeleteDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DeleteDuplicatesCommand_IsEnabled_WhenGroupHasIdentifiedOriginalAndDuplicates()
+    {
+        TestableViewModel vm = CreateVm();
+        FileEntry orig = MakeFile("orig.txt");
+        DuplicateGroup group = new()
+        {
+            FileHash = "abc",
+            FileSizeBytes = 100,
+            Files = [orig, MakeFile("dup.txt")],
+            OriginalFile = orig
+        };
+        vm.DuplicateGroups.Add(group);
+        Assert.True(vm.DeleteDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_CallsExportService_WhenConfirmed()
+    {
+        Mock<IExportService> exportMock = new();
+        _ = exportMock.Setup(e => e.DeleteDuplicatesAsync(
+                It.IsAny<IEnumerable<DuplicateGroup>>(),
+                It.IsAny<IProgress<ExportProgressInfo>>(),
+                It.IsAny<IProgress<string>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        TestableViewModel vm = CreateVm(exportMock);
+        FileEntry orig = MakeFile("orig.txt");
+        DuplicateGroup group = new()
+        {
+            FileHash = "abc",
+            FileSizeBytes = 100,
+            Files = [orig, MakeFile("dup.txt")],
+            OriginalFile = orig
+        };
+        vm.DuplicateGroups.Add(group);
+        vm.ConfirmResult = true;
+
+        await vm.DeleteDuplicatesAsync();
+
+        exportMock.Verify(e => e.DeleteDuplicatesAsync(
+            It.IsAny<IEnumerable<DuplicateGroup>>(),
+            It.IsAny<IProgress<ExportProgressInfo>>(),
+            It.IsAny<IProgress<string>>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Contains("Deleted 1", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_DoesNotCallService_WhenCancelled()
+    {
+        Mock<IExportService> exportMock = new();
+
+        TestableViewModel vm = CreateVm(exportMock);
+        FileEntry orig = MakeFile("orig.txt");
+        DuplicateGroup group = new()
+        {
+            FileHash = "abc",
+            FileSizeBytes = 100,
+            Files = [orig, MakeFile("dup.txt")],
+            OriginalFile = orig
+        };
+        vm.DuplicateGroups.Add(group);
+        vm.ConfirmResult = false;
+
+        await vm.DeleteDuplicatesAsync();
+
+        exportMock.Verify(e => e.DeleteDuplicatesAsync(
+            It.IsAny<IEnumerable<DuplicateGroup>>(),
+            It.IsAny<IProgress<ExportProgressInfo>>(),
+            It.IsAny<IProgress<string>>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_SetsStatusMessage_WhenNoDeletableGroups()
+    {
+        TestableViewModel vm = CreateVm();
+        // No groups at all
+        await vm.DeleteDuplicatesAsync();
+        Assert.Contains("No duplicate files", vm.StatusMessage);
     }
 }
 

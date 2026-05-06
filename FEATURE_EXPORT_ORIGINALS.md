@@ -34,6 +34,18 @@ As a user, after duplicate analysis has identified original files, I want to cho
 - Show progress and completion status to the user.
 - Handle file access and copy errors gracefully.
 
+## Feature: Export Unique Files to New Folder
+
+### User Story
+As a user, I want to copy all uniquely identified files to a new destination folder so that I can save only files that are not part of any duplicate group, while preserving the original folder structure.
+
+### Functional Requirements
+- Add a new button labeled **"Export Unique Files"** to the UI.
+- When clicked, prompt the user to select a destination folder.
+- Export only files that are not part of any duplicate group.
+- Preserve the relative folder structure from the scanned root.
+- Copy the files as real file copies into the destination folder.
+
 ## Non-Functional Requirements
 - The operation should be performant and not block the UI (run as an async/background task).
 - The UI should remain responsive and provide feedback (progress bar, status messages).
@@ -67,6 +79,8 @@ As a user, after duplicate analysis has identified original files, I want to cho
 - The deduplicated export service recreates empty folders in the destination.
 - The deduplicated export service exports cloud files as real copied files.
 - The MainWindowViewModel deduplicated export command is present, can execute, and starts the export workflow.
+- The unique-files export service selects only files not present in any duplicate group.
+- The MainWindowViewModel unique-files export command is present, can execute, and starts the export workflow.
 
 ### Integration/UI Tests
 - Clicking "Export All Originals" opens the folder selection dialog.
@@ -79,6 +93,8 @@ As a user, after duplicate analysis has identified original files, I want to cho
 - Empty folders from the scanned root are recreated in the destination.
 - When a destination name collision occurs, the copied file is renamed with a timestamp suffix.
 - Cloud files are materialized and copied into the destination.
+- Clicking "Export Unique Files" opens the destination folder dialog.
+- After selecting a folder, only uniquely identified files are copied to the destination with folder structure preserved.
 
 ### Security Tests
 - Attempting to select a system directory as the destination is blocked or prompts a warning.

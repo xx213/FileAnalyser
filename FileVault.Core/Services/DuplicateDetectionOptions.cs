@@ -69,6 +69,11 @@ public class DuplicateDetectionOptions
     public long MinFileSizeBytes { get; set; } = 0;
 
     /// <summary>
+    /// Gets or sets the minimum number of files in a same-size group before a quick-hash sub-pass is used.
+    /// </summary>
+    public int LargeDuplicateGroupThreshold { get; set; } = 25;
+
+    /// <summary>
     /// Validates the options for logical consistency.
     /// </summary>
     public bool Validate(out string? errorMessage)
@@ -84,6 +89,12 @@ public class DuplicateDetectionOptions
         if (MinFileSizeBytes < 0)
         {
             errorMessage = "Minimum file size cannot be negative";
+            return false;
+        }
+
+        if (LargeDuplicateGroupThreshold < 2)
+        {
+            errorMessage = "Large duplicate group threshold must be at least 2";
             return false;
         }
 

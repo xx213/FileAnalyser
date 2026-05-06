@@ -12,6 +12,7 @@ public class FileEntryViewModel : INotifyPropertyChanged
     private bool _isOriginalDeleted;
     private bool _isMarkedDuplicate;
     private bool _isCandidateDuplicate;
+    private bool _isExportProcessed;
 
     public FileEntry Model { get; }
 
@@ -127,6 +128,21 @@ public class FileEntryViewModel : INotifyPropertyChanged
         ? $"Cloud file{(string.IsNullOrWhiteSpace(CloudProvider) ? string.Empty : $" ({CloudProvider})")}"
         : "Local file";
 
+    /// <summary>
+    /// Indicates the file has been processed by an export operation in this session.
+    /// </summary>
+    public bool IsExportProcessed
+    {
+        get => _isExportProcessed;
+        set
+        {
+            if (_isExportProcessed == value) return;
+            _isExportProcessed = value;
+            OnPropertyChanged(nameof(IsExportProcessed));
+            RaiseStatusChanged();
+        }
+    }
+
     public string StatusIcon => IsOriginal
         ? "★"
         : IsCandidateDuplicate
@@ -134,6 +150,8 @@ public class FileEntryViewModel : INotifyPropertyChanged
         : IsMarkedDuplicate || IsDuplicate || HasDuplicates
             ? "⧉"
             : "✓";
+
+    public string ExportProcessedIcon => IsExportProcessed ? "⬇️" : string.Empty;
 
     public string StatusToolTip => IsOriginal
         ? "Original file"
@@ -196,6 +214,8 @@ public class FileEntryViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsOriginalDeleted));
         OnPropertyChanged(nameof(IsMarkedDuplicate));
         OnPropertyChanged(nameof(IsCandidateDuplicate));
+        OnPropertyChanged(nameof(IsExportProcessed));
+        OnPropertyChanged(nameof(ExportProcessedIcon));
         OnPropertyChanged(nameof(StatusColor));
         OnPropertyChanged(nameof(StatusForeground));
         OnPropertyChanged(nameof(StatusIcon));

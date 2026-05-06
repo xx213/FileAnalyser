@@ -6,6 +6,7 @@ using Microsoft.VisualBasic.FileIO;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
 
@@ -29,6 +30,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private string _folderPath = string.Empty;
     private string _statusMessage = "Ready to scan";
     private double _scanProgress = 0;
+    private string _currentExportingFileName = string.Empty;
     private bool _isScanning = false;
     private int _totalFilesFound = 0;
     private long _totalBytesScanned = 0;
@@ -60,6 +62,20 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private readonly Stack<DeleteAction> _redoStack = new();
     private bool _canUndo;
     private bool _canRedo;
+    private bool _hasDuplicateAnalysisRun;
+    private const int FileCountUpdateBatchSize = 25;
+    private const int FileTableUpdateBatchSize = 100;
+    private readonly List<FileEntryViewModel> _pendingScanFileResults = [];
+    private readonly object _pendingScanFileResultsLock = new();
+    private string _currentOperationName = "Idle";
+    private int _operationFilesProcessed;
+    private int _operationTotalFiles;
+    private TimeSpan _operationElapsed = TimeSpan.Zero;
+    private int _lastOperationProgressUpdateFilesProcessed;
+    private string _duplicateProgressPhase = "Idle";
+    private long _currentDuplicateGroupSizeBytes;
+    private int _currentDuplicateGroupFileCount;
+    private int _currentDuplicateGroupProcessedFiles;
 
     /// <summary>
     /// Gets or sets the selected folder path for scanning.
@@ -74,6 +90,206 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 _folderPath = value;
                 OnPropertyChanged(nameof(FolderPath));
                 ((RelayCommand)StartScanCommand).RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets how many files in the current duplicate group have been processed so far.
+    /// </summary>
+    public int CurrentDuplicateGroupProcessedFiles
+    {
+        get => _currentDuplicateGroupProcessedFiles;
+        private set
+        {
+            if (_currentDuplicateGroupProcessedFiles != value)
+            {
+                _currentDuplicateGroupProcessedFiles = value;
+                OnPropertyChanged(nameof(CurrentDuplicateGroupProcessedFiles));
+                OnPropertyChanged(nameof(DuplicateGroupProgressText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the current duplicate-detection phase.
+    /// </summary>
+    public string DuplicateProgressPhase
+    {
+        get => _duplicateProgressPhase;
+        private set
+        {
+            if (_duplicateProgressPhase != value)
+            {
+                _duplicateProgressPhase = value;
+                OnPropertyChanged(nameof(DuplicateProgressPhase));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the size in bytes of the duplicate group currently being processed.
+    /// </summary>
+    public long CurrentDuplicateGroupSizeBytes
+    {
+        get => _currentDuplicateGroupSizeBytes;
+        private set
+        {
+            if (_currentDuplicateGroupSizeBytes != value)
+            {
+                _currentDuplicateGroupSizeBytes = value;
+                OnPropertyChanged(nameof(CurrentDuplicateGroupSizeBytes));
+                OnPropertyChanged(nameof(DuplicateGroupProgressText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the number of files in the duplicate group currently being processed.
+    /// </summary>
+    public int CurrentDuplicateGroupFileCount
+    {
+        get => _currentDuplicateGroupFileCount;
+        private set
+        {
+            if (_currentDuplicateGroupFileCount != value)
+            {
+                _currentDuplicateGroupFileCount = value;
+                OnPropertyChanged(nameof(CurrentDuplicateGroupFileCount));
+                OnPropertyChanged(nameof(DuplicateGroupProgressText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets a text summary of the current duplicate group progress.
+    /// </summary>
+    public string DuplicateGroupProgressText => $"Phase: {DuplicateProgressPhase} | Group Size: {CurrentDuplicateGroupSizeBytes:N0} bytes | Group Progress: {CurrentDuplicateGroupProcessedFiles:N0}/{CurrentDuplicateGroupFileCount:N0}";
+
+    /// <summary>
+    /// Gets the current long-running operation name shown in the progress monitor.
+    /// </summary>
+    public string CurrentOperationName
+    {
+        get => _currentOperationName;
+        private set
+        {
+            if (_currentOperationName != value)
+            {
+                _currentOperationName = value;
+                OnPropertyChanged(nameof(CurrentOperationName));
+                OnPropertyChanged(nameof(OperationProgressText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets how many files have been processed for the current long-running operation.
+    /// </summary>
+    public int OperationFilesProcessed
+    {
+        get => _operationFilesProcessed;
+        private set
+        {
+            if (_operationFilesProcessed != value)
+            {
+                _operationFilesProcessed = value;
+                OnPropertyChanged(nameof(OperationFilesProcessed));
+                OnPropertyChanged(nameof(OperationFilesRemaining));
+                OnPropertyChanged(nameof(OperationEstimatedTimeRemaining));
+                OnPropertyChanged(nameof(OperationProgressText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the total number of files expected for the current long-running operation.
+    /// </summary>
+    public int OperationTotalFiles
+    {
+        get => _operationTotalFiles;
+        private set
+        {
+            if (_operationTotalFiles != value)
+            {
+                _operationTotalFiles = value;
+                OnPropertyChanged(nameof(OperationTotalFiles));
+                OnPropertyChanged(nameof(OperationFilesRemaining));
+                OnPropertyChanged(nameof(OperationEstimatedTimeRemaining));
+                OnPropertyChanged(nameof(OperationProgressText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets how much time has elapsed for the current long-running operation.
+    /// </summary>
+    public TimeSpan OperationElapsed
+    {
+        get => _operationElapsed;
+        private set
+        {
+            if (_operationElapsed != value)
+            {
+                _operationElapsed = value;
+                OnPropertyChanged(nameof(OperationElapsed));
+                OnPropertyChanged(nameof(OperationEstimatedTimeRemaining));
+                OnPropertyChanged(nameof(OperationProgressText));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the remaining files for the current long-running operation.
+    /// </summary>
+    public int OperationFilesRemaining => Math.Max(0, OperationTotalFiles - OperationFilesProcessed);
+
+    /// <summary>
+    /// Gets the estimated time remaining for the current long-running operation.
+    /// </summary>
+    public TimeSpan? OperationEstimatedTimeRemaining
+    {
+        get
+        {
+            if (OperationFilesProcessed <= 0 || OperationTotalFiles <= 0 || OperationElapsed <= TimeSpan.Zero)
+            {
+                return null;
+            }
+
+            double averageSecondsPerFile = OperationElapsed.TotalSeconds / OperationFilesProcessed;
+            double remainingSeconds = averageSecondsPerFile * OperationFilesRemaining;
+            return TimeSpan.FromSeconds(Math.Max(0, remainingSeconds));
+        }
+    }
+
+    /// <summary>
+    /// Gets a compact text summary for the current long-running operation.
+    /// </summary>
+    public string OperationProgressText
+    {
+        get
+        {
+            string etaText = OperationEstimatedTimeRemaining.HasValue
+                ? $"ETA {OperationEstimatedTimeRemaining.Value:hh\\:mm\\:ss}"
+                : "ETA --:--:--";
+
+            return $"{CurrentOperationName}: {OperationFilesProcessed}/{OperationTotalFiles} done, {OperationFilesRemaining} remaining, elapsed {OperationElapsed:hh\\:mm\\:ss}, {etaText}";
+        }
+    }
+
+    /// <summary>
+    /// Gets whether duplicate analysis has been run against the current file results.
+    /// Used to enable exports that depend on duplicate classification.
+    /// </summary>
+    public bool HasDuplicateAnalysisRun
+    {
+        get => _hasDuplicateAnalysisRun;
+        private set
+        {
+            if (_hasDuplicateAnalysisRun != value)
+            {
+                _hasDuplicateAnalysisRun = value;
+                OnPropertyChanged(nameof(HasDuplicateAnalysisRun));
             }
         }
     }
@@ -114,6 +330,22 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Name of the file currently being exported, shown in the UI beside the export progress.
+    /// </summary>
+    public string CurrentExportingFileName
+    {
+        get => _currentExportingFileName;
+        private set
+        {
+            if (_currentExportingFileName != value)
+            {
+                _currentExportingFileName = value;
+                OnPropertyChanged(nameof(CurrentExportingFileName));
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets or sets the scan progress percentage (0-100).
     /// </summary>
     public double ScanProgress
@@ -145,6 +377,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 ((RelayCommand)CancelScanCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)QuickIdentifyDuplicatesCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)ConfirmDuplicatesCommand).RaiseCanExecuteChanged();
             }
         }
     }
@@ -664,9 +898,19 @@ public class MainWindowViewModel : INotifyPropertyChanged
     public ICommand ExportOriginalsCommand { get; }
 
     /// <summary>
+    /// Gets the command to export uniquely identified files to a selected folder.
+    /// </summary>
+    public ICommand ExportUniqueFilesCommand { get; }
+
+    /// <summary>
     /// Gets the command to export a deduplicated library containing unique files and identified originals.
     /// </summary>
     public ICommand ExportDeduplicatedLibraryCommand { get; }
+
+    /// <summary>
+    /// Gets the command to delete all duplicate files in-place, keeping the identified original in each group.
+    /// </summary>
+    public ICommand DeleteDuplicatesCommand { get; }
 
     /// <summary>
     /// Gets the command to undo the last delete operation.
@@ -746,6 +990,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
         {
             ((RelayCommand)ExportDuplicatesJsonCommand).RaiseCanExecuteChanged();
             ((RelayCommand)KeepAllOriginalsCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)ExportUniqueFilesCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)DeleteDuplicatesCommand).RaiseCanExecuteChanged();
             OnPropertyChanged(nameof(DuplicateDetectionStageSummary));
         };
         _originalFiles.CollectionChanged += (_, _) => ((RelayCommand)KeepAllOriginalsCommand).RaiseCanExecuteChanged();
@@ -791,7 +1037,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
             () => OriginalFiles.Count > 0 && !IsScanning);
 
         ExportOriginalsCommand = new RelayCommand(async () => await ExportOriginalsAsync(), () => DuplicateGroups.Count > 0 && !IsScanning);
+        ExportUniqueFilesCommand = new RelayCommand(async () => await ExportUniqueFilesAsync(), () => FileResults.Count > 0 && HasDuplicateAnalysisRun && !IsScanning);
         ExportDeduplicatedLibraryCommand = new RelayCommand(async () => await ExportDeduplicatedLibraryAsync(), () => FileResults.Count > 0 && !IsScanning);
+        DeleteDuplicatesCommand = new RelayCommand(async () => await DeleteDuplicatesAsync(), () => DuplicateGroups.Any(g => g.HasIdentifiedOriginal && g.DuplicateFiles.Count > 0) && !IsScanning);
     }
 
     /// <summary>
@@ -832,10 +1080,16 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         StatusMessage = "Exporting deduplicated library...";
         ScanProgress = 0;
-        Progress<int> progress = new(p =>
+        StartOperationProgress("Export deduplicated library", CountDeduplicatedFilesForExport());
+        DateTime operationStart = DateTime.UtcNow;
+        Progress<ExportProgressInfo> progress = new(info =>
         {
-            ScanProgress = p;
-            StatusMessage = $"Exporting deduplicated library... {p}%";
+            ScanProgress = info.Percentage;
+            StatusMessage = $"Exporting deduplicated library... {info.Percentage}%";
+            UpdateOperationProgress(
+                info.ProcessedFiles,
+                DateTime.UtcNow - operationStart,
+                force: info.Percentage >= 100 || info.ProcessedFiles - _lastOperationProgressUpdateFilesProcessed >= FileCountUpdateBatchSize);
         });
 
         try
@@ -849,11 +1103,82 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
             StatusMessage = $"Export complete: deduplicated library copied to {destination}";
             ScanProgress = 100;
+            CompleteOperationProgress(DateTime.UtcNow - operationStart);
         }
         catch (Exception ex)
         {
             StatusMessage = $"Error exporting deduplicated library: {ex.Message}";
             ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
+        }
+    }
+
+    /// <summary>
+    /// Deletes all duplicate files in-place, preserving the identified original in each group.
+    /// Shows a confirmation dialog before proceeding.
+    /// </summary>
+    internal async Task DeleteDuplicatesAsync()
+    {
+        List<DuplicateGroup> actionableGroups = DuplicateGroups
+            .Where(g => g.HasIdentifiedOriginal && g.DuplicateFiles.Count > 0)
+            .ToList();
+
+        if (actionableGroups.Count == 0)
+        {
+            StatusMessage = "No duplicate files to delete. Run duplicate detection first.";
+            return;
+        }
+
+        int totalToDelete = actionableGroups.Sum(g => g.DuplicateFiles.Count);
+
+        if (!ConfirmDeleteDuplicates(totalToDelete))
+            return;
+
+        StatusMessage = "Deleting duplicate files...";
+        ScanProgress = 0;
+        StartOperationProgress("Delete duplicates", totalToDelete);
+        DateTime operationStart = DateTime.UtcNow;
+
+        Progress<ExportProgressInfo> progress = new(info =>
+        {
+            ScanProgress = info.Percentage;
+            StatusMessage = $"Deleting duplicates... {info.Percentage}%";
+            UpdateOperationProgress(
+                info.ProcessedFiles,
+                DateTime.UtcNow - operationStart,
+                force: info.Percentage >= 100 || info.ProcessedFiles - _lastOperationProgressUpdateFilesProcessed >= FileCountUpdateBatchSize);
+        });
+
+        Progress<string> currentFileProgress = new(name =>
+        {
+            CurrentExportingFileName = name;
+        });
+
+        try
+        {
+            int deleted = await _exportService.DeleteDuplicatesAsync(
+                actionableGroups,
+                progress,
+                currentFileProgress);
+
+            StatusMessage = $"Deleted {deleted} duplicate file(s). Originals preserved.";
+            ScanProgress = 100;
+            CompleteOperationProgress(DateTime.UtcNow - operationStart);
+            CurrentExportingFileName = string.Empty;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Delete cancelled.";
+            ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
+            CurrentExportingFileName = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error deleting duplicates: {ex.Message}";
+            ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
+            CurrentExportingFileName = string.Empty;
         }
     }
 
@@ -911,6 +1236,19 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Shows a confirmation dialog before deleting duplicates. Virtual to allow override in tests.
+    /// </summary>
+    protected virtual bool ConfirmDeleteDuplicates(int count)
+    {
+        MessageBoxResult result = System.Windows.MessageBox.Show(
+            $"This will permanently delete {count} duplicate file(s) from disk, keeping the identified original in each group.\n\nThis cannot be undone. Continue?",
+            "Delete Duplicates",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        return result == MessageBoxResult.Yes;
+    }
+
+    /// <summary>
     /// Determines whether the scan command can execute.
     /// </summary>
     private bool CanStartScan()
@@ -938,6 +1276,11 @@ public class MainWindowViewModel : INotifyPropertyChanged
         TotalDuplicateGroups = 0;
         TotalWastedSpaceBytes = 0;
         ScanProgress = 0;
+        HasDuplicateAnalysisRun = false;
+        lock (_pendingScanFileResultsLock)
+        {
+            _pendingScanFileResults.Clear();
+        }
 
         _scanCancellationTokenSource = new CancellationTokenSource();
 
@@ -978,18 +1321,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
                 if (p.LatestFile != null)
                 {
-                    FileEntryViewModel vm = new(p.LatestFile);
-                    if (System.Windows.Application.Current?.Dispatcher != null)
-                    {
-                        _ = System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
-                        {
-                            FileResults.Add(vm);
-                        });
-                    }
-                    else
-                    {
-                        FileResults.Add(vm);
-                    }
+                    QueueScanResultForTable(p.LatestFile);
                 }
             });
 
@@ -1003,6 +1335,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
             // Ensure every file is in FileResults (progress fires every 50 files;
             // files found between the last batch and end of scan need to be added)
+            FlushPendingScanResults(force: true);
             if (System.Windows.Application.Current?.Dispatcher != null)
             {
                 System.Windows.Application.Current.Dispatcher.Invoke(() =>
@@ -1113,9 +1446,84 @@ public class MainWindowViewModel : INotifyPropertyChanged
         }
         finally
         {
+            FlushPendingScanResults(force: true);
             IsScanning = false;
             _scanCancellationTokenSource?.Dispose();
             _scanCancellationTokenSource = null;
+        }
+    }
+
+    private void QueueScanResultForTable(FileEntry file)
+    {
+        List<FileEntryViewModel>? batch = null;
+
+        lock (_pendingScanFileResultsLock)
+        {
+            _pendingScanFileResults.Add(new FileEntryViewModel(file));
+            if (_pendingScanFileResults.Count >= FileTableUpdateBatchSize)
+            {
+                batch = [.. _pendingScanFileResults];
+                _pendingScanFileResults.Clear();
+            }
+        }
+
+        if (batch != null)
+        {
+            AddScanResultsToTable(batch, useSynchronousDispatch: false);
+        }
+    }
+
+    internal void FlushPendingScanResults(bool force)
+    {
+        if (!force)
+        {
+            return;
+        }
+
+        List<FileEntryViewModel> batch;
+        lock (_pendingScanFileResultsLock)
+        {
+            if (_pendingScanFileResults.Count == 0)
+            {
+                return;
+            }
+
+            batch = [.. _pendingScanFileResults];
+            _pendingScanFileResults.Clear();
+        }
+
+        AddScanResultsToTable(batch, useSynchronousDispatch: true);
+    }
+
+    private void AddScanResultsToTable(List<FileEntryViewModel> batch, bool useSynchronousDispatch)
+    {
+        if (batch.Count == 0)
+        {
+            return;
+        }
+
+        void AddBatch()
+        {
+            foreach (FileEntryViewModel item in batch)
+            {
+                FileResults.Add(item);
+            }
+        }
+
+        if (System.Windows.Application.Current?.Dispatcher != null)
+        {
+            if (useSynchronousDispatch)
+            {
+                System.Windows.Application.Current.Dispatcher.Invoke(AddBatch);
+            }
+            else
+            {
+                _ = System.Windows.Application.Current.Dispatcher.BeginInvoke(AddBatch);
+            }
+        }
+        else
+        {
+            AddBatch();
         }
     }
 
@@ -1141,11 +1549,13 @@ public class MainWindowViewModel : INotifyPropertyChanged
         TotalDuplicateGroups = 0;
         TotalWastedSpaceBytes = 0;
         ScanProgress = 0;
+        HasDuplicateAnalysisRun = false;
         FilterSummary = "No filters applied";
         StatusMessage = "Results cleared";
         ((RelayCommand)ClearResultsCommand).RaiseCanExecuteChanged();
         ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
         ((RelayCommand)ApplyFiltersCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)ExportUniqueFilesCommand).RaiseCanExecuteChanged();
     }
 
     /// <summary>
@@ -1153,7 +1563,15 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     private void OnScanProgress(ScanProgress progress)
     {
-        TotalFilesFound = progress.FilesScanned;
+        int batchedFileCount = progress.IsComplete
+            ? progress.FilesScanned
+            : progress.FilesScanned - (progress.FilesScanned % FileCountUpdateBatchSize);
+
+        if (batchedFileCount > TotalFilesFound)
+        {
+            TotalFilesFound = batchedFileCount;
+        }
+
         TotalBytesScanned = progress.TotalBytes;
         StatusMessage = $"Found {progress.FilesScanned} files in {progress.FoldersScanned} folders";
 
@@ -1231,16 +1649,27 @@ public class MainWindowViewModel : INotifyPropertyChanged
             OriginalFiles.Clear();
             TotalDuplicateGroups = 0;
             TotalWastedSpaceBytes = 0;
+            int candidateFileCount = CountDuplicateDetectionCandidateFiles(options);
+            StartOperationProgress(statusPrefix, candidateFileCount);
 
             foreach (FileEntryViewModel file in FileResults)
             {
                 file.ResetDuplicateState();
             }
 
-            Progress<int> progress = new(p =>
+            DateTime operationStart = DateTime.UtcNow;
+            Progress<DuplicateDetectionProgressInfo> progress = new(info =>
             {
-                ScanProgress = p;
-                StatusMessage = $"{statusPrefix} {p}%";
+                ScanProgress = info.Percentage;
+                StatusMessage = $"{statusPrefix} {info.Percentage}%";
+                DuplicateProgressPhase = info.Phase;
+                CurrentDuplicateGroupSizeBytes = info.CurrentGroupSizeBytes;
+                CurrentDuplicateGroupFileCount = info.CurrentGroupFileCount;
+                CurrentDuplicateGroupProcessedFiles = info.CurrentGroupProcessedFiles;
+                UpdateOperationProgress(
+                    info.ProcessedFiles,
+                    DateTime.UtcNow - operationStart,
+                    force: info.Percentage >= 100 || info.ProcessedFiles - _lastOperationProgressUpdateFilesProcessed >= FileCountUpdateBatchSize);
             });
 
             List<DuplicateGroup> duplicates = await _duplicateDetectionService.DetectDuplicatesAsync(
@@ -1290,18 +1719,53 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 }
             }
 
+            HasDuplicateAnalysisRun = true;
+            ((RelayCommand)ExportUniqueFilesCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)DeleteDuplicatesCommand).RaiseCanExecuteChanged();
+
             TotalDuplicateGroups = duplicates.Count;
             TotalWastedSpaceBytes = duplicates.Sum(g => g.WastedSpaceBytes);
 
             DuplicateStatistics stats = _duplicateDetectionService.GetDuplicateStatistics(duplicates);
             StatusMessage = $"{statusPrefix} complete: Found {stats.TotalDuplicateGroups} duplicate groups, wasting {stats.FormattedWastedSpace}";
             ScanProgress = 100;
+            CompleteOperationProgress(DateTime.UtcNow - operationStart);
         }
         catch (Exception ex)
         {
             StatusMessage = $"Error detecting duplicates: {ex.Message}";
             ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
         }
+    }
+
+    private void StartOperationProgress(string operationName, int totalFiles)
+    {
+        CurrentOperationName = operationName;
+        OperationTotalFiles = Math.Max(0, totalFiles);
+        OperationFilesProcessed = 0;
+        OperationElapsed = TimeSpan.Zero;
+        _lastOperationProgressUpdateFilesProcessed = 0;
+    }
+
+    private void UpdateOperationProgress(int filesProcessed, TimeSpan elapsed, bool force)
+    {
+        int normalizedProcessed = Math.Min(OperationTotalFiles, Math.Max(0, filesProcessed));
+        if (!force && normalizedProcessed - _lastOperationProgressUpdateFilesProcessed < FileCountUpdateBatchSize)
+        {
+            return;
+        }
+
+        OperationFilesProcessed = normalizedProcessed;
+        OperationElapsed = elapsed;
+        _lastOperationProgressUpdateFilesProcessed = normalizedProcessed;
+    }
+
+    private void CompleteOperationProgress(TimeSpan elapsed)
+    {
+        OperationFilesProcessed = OperationTotalFiles;
+        OperationElapsed = elapsed;
+        _lastOperationProgressUpdateFilesProcessed = OperationFilesProcessed;
     }
 
     /// <summary>
@@ -1327,7 +1791,6 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 StatusMessage = $"Analyzing statistics... {p}%";
             });
 
-            // Run main analysis
             FileStatistics statistics = await _fileAnalysisService.AnalyzeFilesAsync(
                 filesToAnalyze,
                 progress,
@@ -1335,17 +1798,14 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
             FileStatistics = statistics;
 
-            // Get type statistics
             Dictionary<string, FileTypeStatistics> typeStats = await _fileAnalysisService.GetStatisticsByTypeAsync(
                 filesToAnalyze,
                 cancellationToken);
             FileTypeStatistics = typeStats;
 
-            // Get size ranges
             Dictionary<string, SizeRangeStatistics> sizeRanges = _fileAnalysisService.GetSizeRanges(filesToAnalyze);
             SizeRangeStatistics = sizeRanges;
 
-            // Get largest files
             List<FileEntry> largest = _fileAnalysisService.GetLargestFiles(filesToAnalyze, 10);
             LargestFiles.Clear();
             foreach (FileEntry file in largest)
@@ -1477,7 +1937,6 @@ public class MainWindowViewModel : INotifyPropertyChanged
             LocalFilesOnly = LocalFilesOnly
         };
 
-        // Parse extension filter (comma-separated)
         if (!string.IsNullOrWhiteSpace(ExtensionFilter))
         {
             List<string> extensions = ExtensionFilter
@@ -1592,7 +2051,6 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         try
         {
-            // Snapshot state before mutating collections
             FileEntryViewModel? entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
             int entryIndex = entry != null ? FileResults.IndexOf(entry) : -1;
 
@@ -1601,19 +2059,16 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 .Select(g => new AffectedGroupSnapshot(g, g.Files.ToList()))
                 .ToList();
 
-            // Send to Recycle Bin so the user can recover the file if needed
             if (System.IO.File.Exists(filePath))
             {
                 FileSystem.DeleteFile(filePath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
             }
 
-            // Remove from FileResults
             if (entry != null)
             {
                 _ = FileResults.Remove(entry);
             }
 
-            // Remove from any duplicate group that references this file
             List<DuplicateGroup> groupsToRemove = [];
             foreach (DuplicateGroup group in DuplicateGroups)
             {
@@ -1631,7 +2086,6 @@ public class MainWindowViewModel : INotifyPropertyChanged
             TotalDuplicateGroups = DuplicateGroups.Count;
             TotalWastedSpaceBytes = DuplicateGroups.Sum(g => g.WastedSpaceBytes);
 
-            // Push undo action — clear redo stack on new delete
             if (entry != null)
             {
                 _undoStack.Push(new DeleteAction(entry, entryIndex, affectedGroups, groupsToRemove));
@@ -1652,8 +2106,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Undoes the last delete — restores the file entry and any removed duplicate groups
-    /// in memory (the file itself remains in the Recycle Bin; collections are restored).
+    /// Undoes the last delete.
     /// </summary>
     public void UndoDelete()
     {
@@ -1663,12 +2116,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
         }
 
         DeleteAction action = _undoStack.Pop();
-
-        // Restore FileEntry at its original index
         int insertAt = Math.Min(action.OriginalIndex, FileResults.Count);
         FileResults.Insert(insertAt, action.DeletedEntry);
 
-        // Restore duplicate groups
         foreach (AffectedGroupSnapshot snapshot in action.AffectedGroups)
         {
             snapshot.Group.Files.Clear();
@@ -1697,8 +2147,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Redoes the last undone delete — removes the entry and groups again from collections
-    /// (file is already in Recycle Bin).
+    /// Redoes the last undone delete.
     /// </summary>
     public void RedoDelete()
     {
@@ -1710,14 +2159,12 @@ public class MainWindowViewModel : INotifyPropertyChanged
         DeleteAction action = _redoStack.Pop();
         string filePath = action.DeletedEntry.FullPath;
 
-        // Remove from FileResults
         FileEntryViewModel? entry = FileResults.FirstOrDefault(f => f.FullPath == filePath);
         if (entry != null)
         {
             _ = FileResults.Remove(entry);
         }
 
-        // Mutate groups and remove any that drop below 2 files
         List<DuplicateGroup> groupsToRemove = [];
         foreach (DuplicateGroup group in DuplicateGroups)
         {
@@ -1752,8 +2199,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     {
         return new RelayCommand(
             () => OpenFile(filePath),
-            () => _fileOpenService.CanOpenFile(filePath)
-        );
+            () => _fileOpenService.CanOpenFile(filePath));
     }
 
     /// <summary>
@@ -1763,8 +2209,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     {
         return new RelayCommand(
             () => OpenFileFolder(filePath),
-            () => _fileOpenService.CanOpenFile(filePath)
-        );
+            () => _fileOpenService.CanOpenFile(filePath));
     }
 
     /// <summary>
@@ -1871,10 +2316,33 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         StatusMessage = "Exporting original files...";
         ScanProgress = 0;
-        Progress<int> progress = new(p =>
+        StartOperationProgress("Export original files", CountOriginalFilesForExport());
+        DateTime operationStart = DateTime.UtcNow;
+        Progress<ExportProgressInfo> progress = new(info =>
         {
-            ScanProgress = p;
-            StatusMessage = $"Exporting original files... {p}%";
+            ScanProgress = info.Percentage;
+            StatusMessage = $"Exporting original files... {info.Percentage}%";
+            UpdateOperationProgress(
+                info.ProcessedFiles,
+                DateTime.UtcNow - operationStart,
+                force: info.Percentage >= 100 || info.ProcessedFiles - _lastOperationProgressUpdateFilesProcessed >= FileCountUpdateBatchSize);
+        });
+        Progress<string> currentFileProgress = new(name =>
+        {
+            CurrentExportingFileName = name ?? string.Empty;
+            // Mark the corresponding FileEntryViewModel as exported-processed so UI shows marker
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                // Use dispatcher to ensure UI thread update
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    FileEntryViewModel? fevm = FileResults.FirstOrDefault(f => string.Equals(f.FullPath, name, StringComparison.OrdinalIgnoreCase));
+                    if (fevm != null)
+                    {
+                        fevm.IsExportProcessed = true;
+                    }
+                });
+            }
         });
         try
         {
@@ -1882,14 +2350,70 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 DuplicateGroups.ToList(),
                 FolderPath,
                 destination,
-                progress);
+                progress,
+                currentFileProgress);
             StatusMessage = $"Export complete: originals copied to {destination}";
             ScanProgress = 100;
+            CompleteOperationProgress(DateTime.UtcNow - operationStart);
         }
         catch (Exception ex)
         {
             StatusMessage = $"Error exporting originals: {ex.Message}";
             ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
+        }
+    }
+
+    /// <summary>
+    /// Exports uniquely identified files to a selected folder, preserving folder structure.
+    /// </summary>
+    internal async Task ExportUniqueFilesAsync()
+    {
+        if (FileResults.Count == 0)
+        {
+            StatusMessage = "No files available to export.";
+            return;
+        }
+
+        string? destination = BrowseForFolder();
+        if (string.IsNullOrWhiteSpace(destination) || !Directory.Exists(destination))
+        {
+            StatusMessage = "Invalid destination folder.";
+            return;
+        }
+
+        StatusMessage = "Exporting unique files...";
+        ScanProgress = 0;
+        StartOperationProgress("Export unique files", CountUniqueFilesForExport());
+        DateTime operationStart = DateTime.UtcNow;
+        Progress<ExportProgressInfo> progress = new(info =>
+        {
+            ScanProgress = info.Percentage;
+            StatusMessage = $"Exporting unique files... {info.Percentage}%";
+            UpdateOperationProgress(
+                info.ProcessedFiles,
+                DateTime.UtcNow - operationStart,
+                force: info.Percentage >= 100 || info.ProcessedFiles - _lastOperationProgressUpdateFilesProcessed >= FileCountUpdateBatchSize);
+        });
+
+        try
+        {
+            await _exportService.ExportUniqueFilesToFolderAsync(
+                FileResults.Select(f => f.Model),
+                DuplicateGroups,
+                FolderPath,
+                destination,
+                progress);
+
+            StatusMessage = $"Export complete: unique files copied to {destination}";
+            ScanProgress = 100;
+            CompleteOperationProgress(DateTime.UtcNow - operationStart);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error exporting unique files: {ex.Message}";
+            ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
         }
     }
 
@@ -1906,6 +2430,67 @@ public class MainWindowViewModel : INotifyPropertyChanged
             DefaultExt = System.IO.Path.GetExtension(defaultName)
         };
         return dlg.ShowDialog() == true ? dlg.FileName : null;
+    }
+
+    private int CountOriginalFilesForExport()
+    {
+        return DuplicateGroups
+            .Where(g => g.OriginalFile != null && !string.IsNullOrWhiteSpace(g.OriginalFile.FullPath))
+            .Select(g => g.OriginalFile!.FullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+    }
+
+    private int CountUniqueFilesForExport()
+    {
+        HashSet<string> duplicatePaths = new(
+            DuplicateGroups.SelectMany(g => g.Files)
+                .Select(f => f.FullPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        return FileResults
+            .Select(f => f.Model)
+            .Where(f => !duplicatePaths.Contains(f.FullPath))
+            .Select(f => f.FullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+    }
+
+    private int CountDeduplicatedFilesForExport()
+    {
+        HashSet<string> duplicatePaths = new(
+            DuplicateGroups.SelectMany(g => g.Files)
+                .Select(f => f.FullPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        HashSet<string> originalPaths = new(
+            DuplicateGroups
+                .Where(g => g.OriginalFile != null)
+                .Select(g => g.OriginalFile!.FullPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        return FileResults
+            .Select(f => f.Model)
+            .Where(f => originalPaths.Contains(f.FullPath) || !duplicatePaths.Contains(f.FullPath))
+            .Select(f => f.FullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+    }
+
+    private int CountDuplicateDetectionCandidateFiles(DuplicateDetectionOptions options)
+    {
+        IEnumerable<FileEntry> filteredFiles = FileResults
+            .Select(f => f.Model)
+            .Where(f => f.SizeBytes >= options.MinFileSizeBytes)
+            .Where(f => options.MaxFileSizeToHash <= 0 || f.SizeBytes <= options.MaxFileSizeToHash)
+            .Where(f => !options.IgnoreCloudFiles || !f.IsCloudFile)
+            .Where(f => options.IncludeExtensions == null || options.IncludeExtensions.Any(e => e.Equals(Path.GetExtension(f.FileName), StringComparison.OrdinalIgnoreCase)))
+            .Where(f => options.ExcludeExtensions == null || !options.ExcludeExtensions.Any(e => e.Equals(Path.GetExtension(f.FileName), StringComparison.OrdinalIgnoreCase)));
+
+        return filteredFiles
+            .GroupBy(f => f.SizeBytes)
+            .Where(g => g.Count() > 1)
+            .Sum(g => g.Count());
     }
 }
 
@@ -1933,18 +2518,12 @@ public class RelayCommand : ICommand
     private readonly Action<object?>? _executeWithParam;
     private readonly Func<bool>? _canExecute;
 
-    /// <summary>
-    /// Initializes a new instance with an action and optional can-execute predicate.
-    /// </summary>
     public RelayCommand(Action execute, Func<bool>? canExecute = null)
     {
         _execute = execute ?? throw new ArgumentNullException(nameof(execute));
         _canExecute = canExecute;
     }
 
-    /// <summary>
-    /// Initializes a new instance with a parameterized action and optional can-execute predicate.
-    /// </summary>
     public RelayCommand(Action<object?> execute, Func<bool>? canExecute = null)
     {
         _executeWithParam = execute ?? throw new ArgumentNullException(nameof(execute));
@@ -1970,9 +2549,6 @@ public class RelayCommand : ICommand
         }
     }
 
-    /// <summary>
-    /// Raises the CanExecuteChanged event to notify UI of command availability changes.
-    /// </summary>
     public void RaiseCanExecuteChanged()
     {
         CanExecuteChanged?.Invoke(this, EventArgs.Empty);

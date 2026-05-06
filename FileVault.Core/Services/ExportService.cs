@@ -1,5 +1,7 @@
 using FileVault.Data.Models;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Threading;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,8 +11,64 @@ namespace FileVault.Core.Services;
 /// <summary>
 /// Exports scan results and duplicate groups to CSV and JSON formats.
 /// </summary>
-public class ExportService : IExportService
+    public class ExportService : IExportService
 {
+        private readonly ICloudFileService? _cloudFileService;
+        private readonly string _tempDownloadRoot;
+
+        public ExportService(ICloudFileService? cloudFileService = null, int cloudDownloadMaxRetries = 3, TimeSpan? cloudDownloadAttemptTimeout = null, long cloudDownloadSizeTimeoutThreshold = 50 * 1024 * 1024)
+        {
+            _cloudFileService = cloudFileService;
+            _tempDownloadRoot = Path.Combine(Path.GetTempPath(), "FileVaultExports");
+            _ = Directory.CreateDirectory(_tempDownloadRoot);
+            _cloudDownloadMaxRetries = cloudDownloadMaxRetries;
+            _cloudDownloadAttemptTimeout = cloudDownloadAttemptTimeout ?? TimeSpan.FromMinutes(2);
+            _cloudDownloadSizeTimeoutThreshold = cloudDownloadSizeTimeoutThreshold;
+        }
+
+    private async Task<CloudDownloadResult?> SafeDownloadToTempAsync(FileEntry file, CancellationToken cancellationToken)
+    {
+        if (_cloudFileService == null)
+        {
+            return null;
+        }
+
+        int attempt = 0;
+        bool largeFile = file.SizeBytes >= _cloudDownloadSizeTimeoutThreshold && _cloudDownloadSizeTimeoutThreshold > 0;
+        while (attempt < _cloudDownloadMaxRetries && !cancellationToken.IsCancellationRequested)
+        {
+            attempt++;
+            try
+            {
+                TimeSpan attemptTimeout = largeFile ? TimeSpan.FromMinutes(10) : _cloudDownloadAttemptTimeout;
+                using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(attemptTimeout);
+                CloudDownloadResult result = await _cloudFileService.DownloadToTempAsync(file, _tempDownloadRoot, cts.Token);
+                return result;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Propagate cancellation
+                throw;
+            }
+            catch
+            {
+                // swallow and retry
+                if (attempt >= _cloudDownloadMaxRetries)
+                {
+                    return null;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken);
+            }
+        }
+
+        return null;
+    }
+
+    // Download retry / timeout policy
+    private readonly int _cloudDownloadMaxRetries;
+    private readonly TimeSpan _cloudDownloadAttemptTimeout;
+    private readonly long _cloudDownloadSizeTimeoutThreshold;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -58,6 +116,15 @@ public class ExportService : IExportService
         await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, cancellationToken);
     }
 
+    private static async Task<string> ComputeFileHashAsync(string path, CancellationToken cancellationToken)
+    {
+        using MD5 md5 = MD5.Create();
+        //To do Gets stuck hetre bif connection or somehting is lost
+        await using FileStream stream = File.OpenRead(path);
+        byte[] hash = await md5.ComputeHashAsync(stream, cancellationToken);
+        return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+    }
+
     /// <inheritdoc />
     public async Task ExportDuplicatesToJsonAsync(
         IEnumerable<DuplicateGroup> groups,
@@ -76,7 +143,8 @@ public class ExportService : IExportService
         IEnumerable<DuplicateGroup> duplicateGroups,
         string sourceRoot,
         string destinationRoot,
-        IProgress<int>? progress = null,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(sourceRoot) || string.IsNullOrWhiteSpace(destinationRoot))
@@ -123,9 +191,192 @@ public class ExportService : IExportService
                 // Optionally log or collect errors for reporting
             }
             processed++;
-            progress?.Report(processed * 100 / total);
+            progress?.Report(new ExportProgressInfo { ProcessedFiles = processed, TotalFiles = total });
+            currentFileProgress?.Report(file.FullPath);
         }
-        progress?.Report(100);
+        progress?.Report(new ExportProgressInfo { ProcessedFiles = total, TotalFiles = total });
+    }
+
+    /// <inheritdoc />
+    public async Task ExportUniqueFilesToFolderAsync(
+        IEnumerable<FileEntry> files,
+        IEnumerable<DuplicateGroup> duplicateGroups,
+        string sourceRoot,
+        string destinationRoot,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationRoot);
+
+        _ = Directory.CreateDirectory(destinationRoot);
+
+        HashSet<string> duplicatePaths = new(
+            duplicateGroups.SelectMany(g => g.Files)
+                           .Select(f => f.FullPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        List<FileEntry> uniqueFiles = files
+            .Where(f => !duplicatePaths.Contains(f.FullPath))
+            .GroupBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        if (uniqueFiles.Count == 0)
+        {
+            progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = 0 });
+            return;
+        }
+
+        int processed = 0;
+
+        // Separate locally-available files and cloud-only placeholders to allow queued async handling for cloud files.
+        List<FileEntry> localFiles = uniqueFiles.Where(f => f.IsOnDisk).ToList();
+        List<FileEntry> cloudFiles = uniqueFiles.Where(f => f.IsCloudFile && !f.IsOnDisk).ToList();
+
+        // Helper to report progress safely
+        void ReportProcessed(string? currentFile = null)
+        {
+            int proc = Interlocked.Increment(ref processed);
+            progress?.Report(new ExportProgressInfo { ProcessedFiles = proc, TotalFiles = uniqueFiles.Count });
+            if (!string.IsNullOrWhiteSpace(currentFile) && currentFileProgress != null)
+            {
+                currentFileProgress.Report(currentFile);
+            }
+        }
+
+        // First copy local files serially (preserve order, avoid excessive parallel disk reads)
+        foreach (FileEntry file in localFiles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string relativePath = Path.GetRelativePath(sourceRoot, file.FullPath);
+            string destinationPath = Path.Combine(destinationRoot, relativePath);
+            string? destinationDirectory = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrWhiteSpace(destinationDirectory))
+            {
+                _ = Directory.CreateDirectory(destinationDirectory);
+            }
+
+            // If destination exists and matches size and hash, skip copy to save time
+            if (File.Exists(destinationPath))
+            {
+                FileInfo destInfo = new(destinationPath);
+                if (destInfo.Length == file.SizeBytes)
+                {
+                    // compute hashes to ensure identical content
+                    string destHash = await ComputeFileHashAsync(destinationPath, cancellationToken);
+                    string srcHash = await ComputeFileHashAsync(file.FullPath, cancellationToken);
+                    if (string.Equals(destHash, srcHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // skip copying
+                        ReportProcessed();
+                        continue;
+                    }
+                }
+            }
+
+            await using FileStream sourceStream = File.Open(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            await using FileStream destinationStream = File.Open(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            await sourceStream.CopyToAsync(destinationStream, cancellationToken);
+
+            ReportProcessed(file.FullPath);
+        }
+
+        // Now process cloud files in a queued parallel manner to allow concurrent downloads/copies
+        if (cloudFiles.Count > 0)
+        {
+            int maxDop = Math.Max(1, Math.Min(Environment.ProcessorCount, 4));
+            await Parallel.ForEachAsync(cloudFiles, new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = maxDop }, async (file, token) =>
+            {
+                try
+                {
+                    string relativePath = Path.GetRelativePath(sourceRoot, file.FullPath);
+                    string destinationPath = Path.Combine(destinationRoot, relativePath);
+                    string? destinationDirectory = Path.GetDirectoryName(destinationPath);
+                    if (!string.IsNullOrWhiteSpace(destinationDirectory))
+                    {
+                        _ = Directory.CreateDirectory(destinationDirectory);
+                    }
+
+                    // If destination exists and matches size and hash, skip
+                    if (File.Exists(destinationPath))
+                    {
+                        FileInfo destInfo = new(destinationPath);
+                        if (destInfo.Length == file.SizeBytes)
+                        {
+                            string destHash = await ComputeFileHashAsync(destinationPath, token);
+                            string srcHash = string.Empty;
+                            if (File.Exists(file.FullPath))
+                            {
+                                srcHash = await ComputeFileHashAsync(file.FullPath, token);
+                            }
+
+                            if (!string.IsNullOrEmpty(srcHash) && string.Equals(destHash, srcHash, StringComparison.OrdinalIgnoreCase))
+                            {
+                        ReportProcessed(file.FullPath);
+                                return;
+                            }
+                        }
+                    }
+
+                    string? localSourcePath = null;
+                    bool downloadedNow = false;
+
+                    if (File.Exists(file.FullPath))
+                    {
+                        localSourcePath = file.FullPath;
+                    }
+                    else if (_cloudFileService != null && file.IsCloudFile)
+                    {
+                        // Download to temp
+                        CloudDownloadResult dl = await _cloudFileService.DownloadToTempAsync(file, _tempDownloadRoot, token);
+                        localSourcePath = dl.LocalPath;
+                        downloadedNow = dl.DownloadedNow;
+                    }
+
+                    if (localSourcePath == null && _cloudFileService != null && file.IsCloudFile)
+                    {
+                        // Attempt guarded download with timeout/retries
+                        CloudDownloadResult? dl = await SafeDownloadToTempAsync(file, token);
+                        if (dl != null && !string.IsNullOrEmpty(dl.LocalPath))
+                        {
+                            localSourcePath = dl.LocalPath;
+                            downloadedNow = dl.DownloadedNow;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(localSourcePath) && File.Exists(localSourcePath))
+                    {
+                        await using FileStream sourceStream = File.Open(localSourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        await using FileStream destinationStream = File.Open(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
+                        await sourceStream.CopyToAsync(destinationStream, token);
+
+                        // If we downloaded this file for the export, attempt to delete the temp local copy
+                        if (downloadedNow && _cloudFileService != null)
+                        {
+                            _ = await _cloudFileService.TryDeleteLocalCopyAsync(localSourcePath!, token);
+                        }
+                    }
+                    else
+                    {
+                        // No local copy and no cloud service available; skip.
+                    }
+                }
+                catch
+                {
+                    // swallow per-file errors; continue with others
+                }
+                finally
+                {
+                    ReportProcessed(file.FullPath);
+                }
+            });
+        }
+
+        // Ensure final report equals total
+        progress?.Report(new ExportProgressInfo { ProcessedFiles = uniqueFiles.Count, TotalFiles = uniqueFiles.Count });
     }
 
     /// <inheritdoc />
@@ -134,7 +385,8 @@ public class ExportService : IExportService
         IEnumerable<DuplicateGroup> duplicateGroups,
         string sourceRoot,
         string destinationRoot,
-        IProgress<int>? progress = null,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
@@ -175,7 +427,7 @@ public class ExportService : IExportService
 
         if (filesToCopy.Count == 0)
         {
-            progress?.Report(100);
+            progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = 0 });
             return;
         }
 
@@ -199,10 +451,11 @@ public class ExportService : IExportService
             await sourceStream.CopyToAsync(destinationStream, cancellationToken);
 
             processed++;
-            progress?.Report(processed * 100 / filesToCopy.Count);
+            progress?.Report(new ExportProgressInfo { ProcessedFiles = processed, TotalFiles = filesToCopy.Count });
+            currentFileProgress?.Report(file.FullPath);
         }
 
-        progress?.Report(100);
+        progress?.Report(new ExportProgressInfo { ProcessedFiles = filesToCopy.Count, TotalFiles = filesToCopy.Count });
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -260,5 +513,42 @@ public class ExportService : IExportService
             g.OriginalFile?.FullPath,
             g.DuplicateFiles.Select(f => f.FullPath).ToList())
         { }
+    }
+
+    /// <inheritdoc />
+    public async Task<int> DeleteDuplicatesAsync(
+        IEnumerable<DuplicateGroup> duplicateGroups,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        List<FileEntry> toDelete = duplicateGroups
+            .Where(g => g.HasIdentifiedOriginal)
+            .SelectMany(g => g.DuplicateFiles)
+            .Where(f => !string.IsNullOrWhiteSpace(f.FullPath))
+            .ToList();
+
+        int total = toDelete.Count;
+        int deleted = 0;
+
+        progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = total });
+
+        foreach (FileEntry file in toDelete)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            currentFileProgress?.Report(file.FileName);
+
+            if (File.Exists(file.FullPath))
+            {
+                File.Delete(file.FullPath);
+                deleted++;
+            }
+
+            progress?.Report(new ExportProgressInfo { ProcessedFiles = deleted, TotalFiles = total });
+        }
+
+        await Task.CompletedTask;
+        return deleted;
     }
 }

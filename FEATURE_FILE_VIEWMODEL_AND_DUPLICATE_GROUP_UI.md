@@ -30,6 +30,7 @@
 - The UI should expose separate actions/buttons for Step 1 and Step 2.
 - The duplicate detection status/explanation area should clearly describe both stages.
 - The duplicate groups header should summarize how many groups are still Step 1 candidates and how many are Step 2 confirmed.
+- Step 1 and Step 2 actions should be available after the initial scan whenever at least one file exists in the file list.
 
 ## Test Cases
 
@@ -42,6 +43,7 @@
 ### Integration/UI Tests
 - A Step 1 button is present and starts quick identify/prefilter only.
 - A Step 2 button is present and starts full identification only.
+- Step 1 and Step 2 buttons are available even when the current list only contains unique-sized files, as long as the initial scan returned at least one file.
 - Candidate duplicate groups have a distinct visual indicator from confirmed duplicates.
 - Duplicate detection status text explains the two-stage workflow.
 - Candidate duplicate groups use a distinct group header style from fully confirmed duplicate groups.
@@ -61,6 +63,8 @@
 - Row background color matches file status.
 - Duplicate detection updates file row state in the view model for original and duplicate files.
 - Duplicate group containers visually distinguish Step 1 candidates from Step 2 confirmed groups.
+- The visible file count updates in batches during scanning to reduce UI churn while still reaching the final exact total.
+- The scan results table updates in batches of 100 files during scanning, with any remainder flushed at completion.
 
 # DuplicateGroupContainer UserControl
 

@@ -350,4 +350,131 @@ public class ExportServiceTests : IDisposable
         Assert.True(File.Exists(exportedPath));
         Assert.Equal("cloud-content", await File.ReadAllTextAsync(exportedPath));
     }
+
+    [Fact]
+    public async Task ExportUniqueFilesToFolderAsync_ExportsOnlyUniqueFiles()
+    {
+        string sourceRoot = Path.Combine(_tempDir, "sourceUnique");
+        string destinationRoot = Path.Combine(_tempDir, "destUnique");
+        _ = Directory.CreateDirectory(sourceRoot);
+
+        string uniquePath = Path.Combine(sourceRoot, "unique.txt");
+        string dup1Path = Path.Combine(sourceRoot, "dup1.txt");
+        string dup2Path = Path.Combine(sourceRoot, "dup2.txt");
+
+        await File.WriteAllTextAsync(uniquePath, "unique");
+        await File.WriteAllTextAsync(dup1Path, "same");
+        await File.WriteAllTextAsync(dup2Path, "same");
+
+        FileEntry unique = new() { FileName = "unique.txt", FullPath = uniquePath, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 6 };
+        FileEntry dup1 = new() { FileName = "dup1.txt", FullPath = dup1Path, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 4 };
+        FileEntry dup2 = new() { FileName = "dup2.txt", FullPath = dup2Path, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 4 };
+
+        DuplicateGroup group = MakeGroup(dup1, dup2);
+        group.OriginalFile = dup1;
+
+        await _sut.ExportUniqueFilesToFolderAsync([unique, dup1, dup2], [group], sourceRoot, destinationRoot);
+
+        Assert.True(File.Exists(Path.Combine(destinationRoot, "unique.txt")));
+        Assert.False(File.Exists(Path.Combine(destinationRoot, "dup1.txt")));
+        Assert.False(File.Exists(Path.Combine(destinationRoot, "dup2.txt")));
+    }
+
+    // ── DeleteDuplicatesAsync ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_DeletesDuplicates_KeepsOriginal()
+    {
+        string dir = Path.Combine(_tempDir, "del_test");
+        Directory.CreateDirectory(dir);
+
+        string origPath = Path.Combine(dir, "orig.txt");
+        string dup1Path = Path.Combine(dir, "dup1.txt");
+        string dup2Path = Path.Combine(dir, "dup2.txt");
+        await File.WriteAllTextAsync(origPath, "content");
+        await File.WriteAllTextAsync(dup1Path, "content");
+        await File.WriteAllTextAsync(dup2Path, "content");
+
+        FileEntry orig = new() { FileName = "orig.txt", FullPath = origPath, SizeBytes = 7 };
+        FileEntry dup1 = new() { FileName = "dup1.txt", FullPath = dup1Path, SizeBytes = 7 };
+        FileEntry dup2 = new() { FileName = "dup2.txt", FullPath = dup2Path, SizeBytes = 7 };
+
+        DuplicateGroup group = new()
+        {
+            FileHash = "abc",
+            FileSizeBytes = 7,
+            Files = [orig, dup1, dup2],
+            OriginalFile = orig
+        };
+
+        int deleted = await _sut.DeleteDuplicatesAsync([group]);
+
+        Assert.Equal(2, deleted);
+        Assert.True(File.Exists(origPath));
+        Assert.False(File.Exists(dup1Path));
+        Assert.False(File.Exists(dup2Path));
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_SkipsGroup_WhenNoIdentifiedOriginal()
+    {
+        string dir = Path.Combine(_tempDir, "del_skip");
+        Directory.CreateDirectory(dir);
+
+        string f1Path = Path.Combine(dir, "f1.txt");
+        string f2Path = Path.Combine(dir, "f2.txt");
+        await File.WriteAllTextAsync(f1Path, "content");
+        await File.WriteAllTextAsync(f2Path, "content");
+
+        FileEntry f1 = new() { FileName = "f1.txt", FullPath = f1Path, SizeBytes = 7 };
+        FileEntry f2 = new() { FileName = "f2.txt", FullPath = f2Path, SizeBytes = 7 };
+
+        DuplicateGroup group = new()
+        {
+            FileHash = "abc",
+            FileSizeBytes = 7,
+            Files = [f1, f2],
+            OriginalFile = null  // no original identified
+        };
+
+        int deleted = await _sut.DeleteDuplicatesAsync([group]);
+
+        Assert.Equal(0, deleted);
+        Assert.True(File.Exists(f1Path));
+        Assert.True(File.Exists(f2Path));
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_ReportsProgress()
+    {
+        string dir = Path.Combine(_tempDir, "del_progress");
+        Directory.CreateDirectory(dir);
+
+        string origPath = Path.Combine(dir, "orig.txt");
+        string dupPath = Path.Combine(dir, "dup.txt");
+        await File.WriteAllTextAsync(origPath, "hi");
+        await File.WriteAllTextAsync(dupPath, "hi");
+
+        FileEntry orig = new() { FileName = "orig.txt", FullPath = origPath, SizeBytes = 2 };
+        FileEntry dup = new() { FileName = "dup.txt", FullPath = dupPath, SizeBytes = 2 };
+
+        DuplicateGroup group = new()
+        {
+            FileHash = "xyz",
+            FileSizeBytes = 2,
+            Files = [orig, dup],
+            OriginalFile = orig
+        };
+
+        List<string> reportedNames = [];
+        List<int> reportedPercentages = [];
+
+        await _sut.DeleteDuplicatesAsync(
+            [group],
+            progress: new Progress<ExportProgressInfo>(i => reportedPercentages.Add(i.Percentage)),
+            currentFileProgress: new Progress<string>(n => reportedNames.Add(n)));
+
+        // Allow progress callbacks to fire (they're synchronous in Progress<T> when called on same thread via Report)
+        Assert.Contains("dup.txt", reportedNames);
+    }
 }

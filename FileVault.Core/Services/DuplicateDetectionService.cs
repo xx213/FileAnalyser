@@ -1,5 +1,6 @@
 using FileVault.Data.Models;
 using System.Security.Cryptography;
+using System.Collections.Concurrent;
 
 namespace FileVault.Core.Services;
 
@@ -15,7 +16,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
     public async Task<List<DuplicateGroup>> DetectDuplicatesAsync(
         IEnumerable<FileEntry> files,
         DuplicateDetectionOptions? options = null,
-        IProgress<int>? progress = null,
+        IProgress<DuplicateDetectionProgressInfo>? progress = null,
         CancellationToken cancellationToken = default)
     {
         options ??= new DuplicateDetectionOptions();
@@ -28,7 +29,10 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         List<FileEntry> fileList = files.ToList();
 
         // Filter files based on options
-        fileList = FilterFiles(fileList, options);
+        fileList = FilterFiles(fileList, options)
+            .OrderBy(f => f.SizeBytes)
+            .ThenBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         if (fileList.Count == 0)
         {
@@ -36,17 +40,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         }
 
         // Stage 1: metadata-only prefilter by file size.
-        List<DuplicateGroup> prefilterGroups = fileList
-            .GroupBy(f => f.SizeBytes)
-            .Where(g => g.Count() > 1)
-            .Select(g => new DuplicateGroup
-            {
-                FileSizeBytes = g.Key,
-                Files = g.ToList(),
-                IsQuickPrefilterCandidate = options.EnableQuickPrefilter,
-                IsFullyConfirmed = !options.EnableQuickPrefilter
-            })
-            .ToList();
+        List<DuplicateGroup> prefilterGroups = BuildCandidateSizeGroups(fileList, options);
 
         if (options.EnableQuickPrefilter && options.IgnoreCloudFiles)
         {
@@ -55,64 +49,27 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         }
 
         List<DuplicateGroup> duplicateGroups = [];
-        Dictionary<string, DuplicateGroup> hashMap = [];
         int processedCount = 0;
         int totalToProcess = prefilterGroups.Sum(g => g.Files.Count);
+        int processedGroups = 0;
+        int totalGroups = prefilterGroups.Count;
 
         foreach (DuplicateGroup sizeGroup in prefilterGroups)
         {
-            foreach (FileEntry file in sizeGroup.Files)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
+            List<DuplicateGroup> confirmedGroups = await ProcessSizeGroupAsync(
+                sizeGroup,
+                options,
+                progress,
+                totalToProcess,
+                totalGroups,
+                processedGroups,
+                cancellationToken,
+                processed => processedCount = processed,
+                processedCount);
 
-                try
-                {
-                    if (options.IgnoreCloudFiles && file.IsCloudFile)
-                    {
-                        processedCount++;
-                        progress?.Report(totalToProcess == 0 ? 100 : processedCount * 100 / totalToProcess);
-                        continue;
-                    }
+            duplicateGroups.AddRange(confirmedGroups);
 
-                    if (!File.Exists(file.FullPath))
-                    {
-                        processedCount++;
-                        progress?.Report(totalToProcess == 0 ? 100 : processedCount * 100 / totalToProcess);
-                        continue;
-                    }
-
-                    string hash = options.DetectionMethod switch
-                    {
-                        DuplicateDetectionMethod.QuickHash => await CalculateQuickHashAsync(file.FullPath, cancellationToken),
-                        DuplicateDetectionMethod.Similarity => await CalculateFileHashAsync(file.FullPath, cancellationToken),
-                        _ => await CalculateFileHashAsync(file.FullPath, cancellationToken)
-                    };
-
-                    string key = $"{sizeGroup.FileSizeBytes}:{hash}";
-
-                    if (!hashMap.TryGetValue(key, out DuplicateGroup? group))
-                    {
-                        group = new DuplicateGroup
-                        {
-                            FileHash = hash,
-                            FileSizeBytes = sizeGroup.FileSizeBytes,
-                            IsQuickPrefilterCandidate = options.EnableQuickPrefilter,
-                            IsFullyConfirmed = true
-                        };
-                        hashMap[key] = group;
-                        duplicateGroups.Add(group);
-                    }
-
-                    group.Files.Add(file);
-                }
-                catch
-                {
-                    // Skip files that can't be hashed
-                }
-
-                processedCount++;
-                progress?.Report(totalToProcess == 0 ? 100 : processedCount * 100 / totalToProcess);
-            }
+            processedGroups++;
         }
 
         List<DuplicateGroup> result = duplicateGroups.Where(g => g.Files.Count > 1).ToList();
@@ -225,6 +182,202 @@ public class DuplicateDetectionService : IDuplicateDetectionService
                 return true;
             })
             .ToList();
+    }
+
+    private static List<DuplicateGroup> BuildCandidateSizeGroups(List<FileEntry> fileList, DuplicateDetectionOptions options)
+    {
+        return fileList
+            .GroupBy(f => f.SizeBytes)
+            .Where(g => g.Count() > 1)
+            .Select(g => new DuplicateGroup
+            {
+                FileSizeBytes = g.Key,
+                Files = g.ToList(),
+                IsQuickPrefilterCandidate = options.EnableQuickPrefilter,
+                IsFullyConfirmed = !options.EnableQuickPrefilter
+            })
+            .ToList();
+    }
+
+    private async Task<List<DuplicateGroup>> ProcessSizeGroupAsync(
+        DuplicateGroup sizeGroup,
+        DuplicateDetectionOptions options,
+        IProgress<DuplicateDetectionProgressInfo>? progress,
+        int totalToProcess,
+        int totalGroups,
+        int processedGroups,
+        CancellationToken cancellationToken,
+        Action<int> processedCountSetter,
+        int processedCount)
+    {
+        if (sizeGroup.Files.Count >= options.LargeDuplicateGroupThreshold)
+        {
+            List<DuplicateGroup> quickHashGroups = await BuildHashGroupsAsync(
+                sizeGroup,
+                options,
+                progress,
+                totalToProcess,
+                totalGroups,
+                processedGroups,
+                cancellationToken,
+                processedCountSetter,
+                processedCount,
+                useQuickHash: true,
+                phase: "quick-hash");
+
+            processedCount = _lastProcessedCount;
+
+            List<DuplicateGroup> confirmedGroups = [];
+            foreach (DuplicateGroup quickHashGroup in quickHashGroups.Where(g => g.Files.Count > 1))
+            {
+                List<DuplicateGroup> fullHashGroups = await BuildHashGroupsAsync(
+                    quickHashGroup,
+                    options,
+                    progress,
+                    totalToProcess,
+                    totalGroups,
+                    processedGroups,
+                    cancellationToken,
+                    processedCountSetter,
+                    processedCount,
+                    useQuickHash: false,
+                    phase: "full-hash");
+
+                processedCount = _lastProcessedCount;
+                confirmedGroups.AddRange(fullHashGroups.Where(g => g.Files.Count > 1));
+            }
+
+            return confirmedGroups;
+        }
+
+        return await BuildHashGroupsAsync(
+            sizeGroup,
+            options,
+            progress,
+            totalToProcess,
+            totalGroups,
+            processedGroups,
+            cancellationToken,
+            processedCountSetter,
+            processedCount,
+            useQuickHash: options.DetectionMethod == DuplicateDetectionMethod.QuickHash,
+            phase: "full-hash");
+    }
+
+    private int _lastProcessedCount;
+
+    private async Task<List<DuplicateGroup>> BuildHashGroupsAsync(
+        DuplicateGroup sizeGroup,
+        DuplicateDetectionOptions options,
+        IProgress<DuplicateDetectionProgressInfo>? progress,
+        int totalToProcess,
+        int totalGroups,
+        int processedGroups,
+        CancellationToken cancellationToken,
+        Action<int> processedCountSetter,
+        int processedCount,
+        bool useQuickHash,
+        string phase)
+    {
+        ConcurrentDictionary<string, DuplicateGroup> hashMap = new(StringComparer.OrdinalIgnoreCase);
+        int currentProcessedCount = processedCount;
+        int maxDegreeOfParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount, 4));
+
+        ReportDuplicateProgress(progress, totalToProcess, currentProcessedCount, totalGroups, processedGroups, sizeGroup, phase, 0, force: true);
+
+        try
+        {
+            await Parallel.ForEachAsync(
+                sizeGroup.Files,
+                new ParallelOptions
+                {
+                    CancellationToken = cancellationToken,
+                    MaxDegreeOfParallelism = maxDegreeOfParallelism
+                },
+                async (file, token) =>
+                {
+                    try
+                    {
+                        if (options.IgnoreCloudFiles && file.IsCloudFile)
+                        {
+                            return;
+                        }
+
+                        if (!File.Exists(file.FullPath))
+                        {
+                            return;
+                        }
+
+                        string hash = useQuickHash
+                            ? await CalculateQuickHashAsync(file.FullPath, token)
+                            : await CalculateFileHashAsync(file.FullPath, token);
+
+                        string key = $"{sizeGroup.FileSizeBytes}:{hash}";
+                        DuplicateGroup group = hashMap.GetOrAdd(
+                            key,
+                            _ => new DuplicateGroup
+                            {
+                                FileHash = hash,
+                                FileSizeBytes = sizeGroup.FileSizeBytes,
+                                IsQuickPrefilterCandidate = options.EnableQuickPrefilter,
+                                IsFullyConfirmed = true
+                            });
+
+                        lock (group.Files)
+                        {
+                            group.Files.Add(file);
+                        }
+                    }
+                    catch
+                    {
+                        // Skip files that can't be hashed
+                    }
+                    finally
+                    {
+                        int updatedProcessedCount = Interlocked.Increment(ref currentProcessedCount);
+                        int currentGroupProcessedFiles = Math.Max(0, updatedProcessedCount - processedCount);
+                        ReportDuplicateProgress(progress, totalToProcess, updatedProcessedCount, totalGroups, processedGroups, sizeGroup, phase, currentGroupProcessedFiles);
+                    }
+                });
+        }
+        catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        ReportDuplicateProgress(progress, totalToProcess, currentProcessedCount, totalGroups, processedGroups, sizeGroup, phase, sizeGroup.Files.Count, force: true);
+        _lastProcessedCount = currentProcessedCount;
+        processedCountSetter(currentProcessedCount);
+        return hashMap.Values.ToList();
+    }
+
+    private static void ReportDuplicateProgress(
+        IProgress<DuplicateDetectionProgressInfo>? progress,
+        int totalToProcess,
+        int processedCount,
+        int totalGroups,
+        int processedGroups,
+        DuplicateGroup sizeGroup,
+        string phase,
+        int currentGroupProcessedFiles = 0,
+        bool force = false)
+    {
+        if (!force && processedCount < totalToProcess && currentGroupProcessedFiles < sizeGroup.Files.Count && processedCount % 25 != 0)
+        {
+            return;
+        }
+
+        progress?.Report(new DuplicateDetectionProgressInfo
+        {
+            TotalCandidateFiles = totalToProcess,
+            ProcessedFiles = processedCount,
+            TotalGroups = totalGroups,
+            ProcessedGroups = processedGroups,
+            CurrentGroupSizeBytes = sizeGroup.FileSizeBytes,
+            CurrentGroupFileCount = sizeGroup.Files.Count,
+            CurrentGroupProcessedFiles = currentGroupProcessedFiles,
+            Phase = phase
+        });
     }
 
     /// <summary>

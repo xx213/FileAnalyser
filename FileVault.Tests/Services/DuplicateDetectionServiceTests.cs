@@ -274,16 +274,16 @@ public class DuplicateDetectionServiceTests : IDisposable
     {
         // Arrange
         List<FileEntry> files = CreateIdenticalFiles(_testDirectory, 3, "Content");
-        List<int> progressReports = [];
-        Progress<int> progress = new(p => progressReports.Add(p));
+        List<DuplicateDetectionProgressInfo> progressReports = [];
+        Progress<DuplicateDetectionProgressInfo> progress = new(p => progressReports.Add(p));
 
         // Act
         List<DuplicateGroup> result = await _service.DetectDuplicatesAsync(files, null, progress);
 
         // Assert
         Assert.NotEmpty(progressReports);
-        Assert.Contains(progressReports, p => p is > 0 and < 100);
-        Assert.Contains(100, progressReports); // Should end at 100%
+        Assert.Contains(progressReports, p => p.Percentage is > 0 and < 100);
+        Assert.Contains(progressReports, p => p.Percentage == 100);
     }
 
     /// <summary>

@@ -215,6 +215,19 @@ public class MainWindowViewModelTier1Tests
         Assert.Same(results1, results2);
     }
 
+    [Fact]
+    public void OperationProgressText_InitializesWithIdleDefaults()
+    {
+        MainWindowViewModel viewModel = CreateViewModel();
+
+        Assert.Equal("Idle", viewModel.CurrentOperationName);
+        Assert.Equal(0, viewModel.OperationFilesProcessed);
+        Assert.Equal(0, viewModel.OperationTotalFiles);
+        Assert.Equal(0, viewModel.OperationFilesRemaining);
+        Assert.Null(viewModel.OperationEstimatedTimeRemaining);
+        Assert.Contains("Idle", viewModel.OperationProgressText);
+    }
+
     #endregion
 
     #region Command Availability Tests
@@ -575,9 +588,31 @@ public class MainWindowViewModelTier2Tests : IAsyncLifetime
         _ = (onScanProgressMethod?.Invoke(viewModel, new object[] { progress }));
 
         // Assert
-        Assert.Equal(10, viewModel.TotalFilesFound);
+        Assert.Equal(0, viewModel.TotalFilesFound);
         Assert.Equal(5000, viewModel.TotalBytesScanned);
         Assert.Contains("Found 10 files in 2 folders", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public void OnScanProgress_BatchesVisibleFileCount_Every25Files()
+    {
+        MainWindowViewModel viewModel = CreateViewModel();
+
+        ScanProgress progress = new()
+        {
+            FilesScanned = 24,
+            FoldersScanned = 1,
+            TotalBytes = 1000,
+            Elapsed = TimeSpan.FromSeconds(1)
+        };
+
+        MethodInfo? onScanProgressMethod = typeof(MainWindowViewModel).GetMethod("OnScanProgress", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        onScanProgressMethod?.Invoke(viewModel, [progress]);
+        Assert.Equal(0, viewModel.TotalFilesFound);
+
+        progress.FilesScanned = 25;
+        onScanProgressMethod?.Invoke(viewModel, [progress]);
+        Assert.Equal(25, viewModel.TotalFilesFound);
     }
 }
 
@@ -1179,7 +1214,7 @@ public class MainWindowViewModelDuplicateDisplayTests
             .Setup(s => s.DetectDuplicatesAsync(
                 It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(),
                 It.IsAny<DuplicateDetectionOptions>(),
-                It.IsAny<IProgress<int>>(),
+                It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([group]);
 
@@ -1215,7 +1250,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1248,7 +1283,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1281,7 +1316,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1312,7 +1347,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         ];
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(groups);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1337,7 +1372,7 @@ public class MainWindowViewModelDuplicateDisplayTests
     public async Task DetectDuplicatesCommand_NoDuplicatesFound_EmptyGroupsAndZeroCounts()
     {
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1369,7 +1404,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<int>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))

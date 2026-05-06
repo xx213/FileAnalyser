@@ -3,6 +3,16 @@ using FileVault.Data.Models;
 namespace FileVault.Core.Services;
 
 /// <summary>
+/// Exact progress information for export folder operations.
+/// </summary>
+public sealed class ExportProgressInfo
+{
+    public int ProcessedFiles { get; init; }
+    public int TotalFiles { get; init; }
+    public int Percentage => TotalFiles <= 0 ? 100 : ProcessedFiles * 100 / TotalFiles;
+}
+
+/// <summary>
 /// Service for exporting file scan results to external formats.
 /// </summary>
 public interface IExportService
@@ -52,7 +62,26 @@ public interface IExportService
         IEnumerable<DuplicateGroup> duplicateGroups,
         string sourceRoot,
         string destinationRoot,
-        IProgress<int>? progress = null,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Copies files that are not part of any duplicate group to a destination folder, preserving folder structure.
+    /// </summary>
+    /// <param name="files">All scanned files.</param>
+    /// <param name="duplicateGroups">Duplicate groups used to exclude non-unique files.</param>
+    /// <param name="sourceRoot">The root scanned folder.</param>
+    /// <param name="destinationRoot">The destination folder.</param>
+    /// <param name="progress">Optional progress reporter (0-100).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task ExportUniqueFilesToFolderAsync(
+        IEnumerable<FileEntry> files,
+        IEnumerable<DuplicateGroup> duplicateGroups,
+        string sourceRoot,
+        string destinationRoot,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -70,6 +99,22 @@ public interface IExportService
         IEnumerable<DuplicateGroup> duplicateGroups,
         string sourceRoot,
         string destinationRoot,
-        IProgress<int>? progress = null,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes duplicate files from their current locations on disk, keeping the identified original in each group.
+    /// Files with no identified original are left untouched.
+    /// </summary>
+    /// <param name="duplicateGroups">Duplicate groups to process.</param>
+    /// <param name="progress">Optional progress reporter.</param>
+    /// <param name="currentFileProgress">Optional per-file name reporter.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The number of files deleted.</returns>
+    Task<int> DeleteDuplicatesAsync(
+        IEnumerable<DuplicateGroup> duplicateGroups,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default);
 }

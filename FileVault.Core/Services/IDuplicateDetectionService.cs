@@ -3,6 +3,39 @@ using FileVault.Data.Models;
 namespace FileVault.Core.Services;
 
 /// <summary>
+/// Detailed progress information for duplicate detection.
+/// </summary>
+public sealed class DuplicateDetectionProgressInfo
+{
+    /// <summary>Total candidate files participating in duplicate analysis.</summary>
+    public int TotalCandidateFiles { get; init; }
+
+    /// <summary>Files processed so far.</summary>
+    public int ProcessedFiles { get; init; }
+
+    /// <summary>Total number of size groups with more than one file.</summary>
+    public int TotalGroups { get; init; }
+
+    /// <summary>Number of size groups fully processed so far.</summary>
+    public int ProcessedGroups { get; init; }
+
+    /// <summary>The size, in bytes, of the group currently being processed.</summary>
+    public long CurrentGroupSizeBytes { get; init; }
+
+    /// <summary>The number of files in the group currently being processed.</summary>
+    public int CurrentGroupFileCount { get; init; }
+
+    /// <summary>How many files in the current group have been processed so far.</summary>
+    public int CurrentGroupProcessedFiles { get; init; }
+
+    /// <summary>A short phase label such as quick identify or full hash.</summary>
+    public string Phase { get; init; } = string.Empty;
+
+    /// <summary>Percentage complete across all candidate files.</summary>
+    public int Percentage => TotalCandidateFiles <= 0 ? 100 : ProcessedFiles * 100 / TotalCandidateFiles;
+}
+
+/// <summary>
 /// Service for detecting duplicate files based on content hash and file properties.
 /// Uses MD5 hashing for efficient duplicate detection.
 /// </summary>
@@ -20,7 +53,7 @@ public interface IDuplicateDetectionService
     Task<List<DuplicateGroup>> DetectDuplicatesAsync(
         IEnumerable<FileEntry> files,
         DuplicateDetectionOptions? options = null,
-        IProgress<int>? progress = null,
+        IProgress<DuplicateDetectionProgressInfo>? progress = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
