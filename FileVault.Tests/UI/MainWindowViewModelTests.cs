@@ -7,6 +7,7 @@ using FileVault.Desktop.ViewModels;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Reflection;
 
 namespace FileVault.Tests.UI;
@@ -28,20 +29,36 @@ public class MainWindowViewModelTier1Tests
         _mockScanJobRepository = new Mock<IScanJobRepository>();
     }
 
+    private sealed class TestableMainWindowViewModel(
+        IFileScanner fileScanner,
+        IFileEntryRepository fileEntryRepository,
+        IScanJobRepository scanJobRepository,
+        IDuplicateDetectionService duplicateDetectionService,
+        IFileOpenService fileOpenService,
+        IFileAnalysisService fileAnalysisService,
+        IFilterService filterService,
+        IDiskTypeDetector diskTypeDetector)
+        : MainWindowViewModel(fileScanner, fileEntryRepository, scanJobRepository,
+            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector)
+    {
+        protected override string? BrowseForFolder() => null;
+    }
+
     private MainWindowViewModel CreateViewModel()
     {
         Mock<IDuplicateDetectionService> mockDuplicateService = new();
         Mock<IFileOpenService> mockFileOpenService = new();
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
-        return new MainWindowViewModel(
+        return new TestableMainWindowViewModel(
             _mockFileScanner.Object,
             _mockFileEntryRepository.Object,
             _mockScanJobRepository.Object,
             mockDuplicateService.Object,
             mockFileOpenService.Object,
             mockFileAnalysisService.Object,
-            mockFilterService.Object);
+            mockFilterService.Object,
+            new Mock<IDiskTypeDetector>().Object);
     }
 
     #region Initialization Tests
@@ -71,7 +88,7 @@ public class MainWindowViewModelTier1Tests
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
         _ = Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object));
+            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object));
     }
 
     [Fact]
@@ -83,7 +100,7 @@ public class MainWindowViewModelTier1Tests
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
         _ = Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object));
+            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object));
     }
 
     [Fact]
@@ -95,7 +112,7 @@ public class MainWindowViewModelTier1Tests
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
         _ = Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object));
+            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object));
     }
 
     #endregion
@@ -466,7 +483,8 @@ public class MainWindowViewModelTier2Tests : IAsyncLifetime
             mockDuplicateService.Object,
             mockFileOpenService.Object,
             mockFileAnalysisService.Object,
-            mockFilterService.Object);
+            mockFilterService.Object,
+            new Mock<IDiskTypeDetector>().Object);
     }
 
     [Fact]
@@ -684,7 +702,8 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
             mockDuplicateService.Object,
             mockFileOpenService.Object,
             mockFileAnalysisService.Object,
-            mockFilterService.Object);
+            mockFilterService.Object,
+            new Mock<IDiskTypeDetector>().Object);
     }
 
     [Fact]
@@ -736,7 +755,7 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
     {
         // Arrange
         MainWindowViewModel viewModel = CreateViewModel();
-        List<(int filesFound, long bytesScanned)> progressUpdates = [];
+        List<(long filesFound, long bytesScanned)> progressUpdates = [];
 
         viewModel.PropertyChanged += (s, e) =>
         {
@@ -768,7 +787,7 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
         viewModel.StartScanCommand.Execute(null);
         await Task.Delay(500);
 
-        int firstScanJobId = (await _scanJobRepository!.GetAllAsync()).First().Id;
+        long firstScanJobId = (await _scanJobRepository!.GetAllAsync()).First().Id;
 
         // Clear results for second scan
         viewModel.FileResults.Clear();
@@ -811,10 +830,11 @@ public class MainWindowViewModelCancelClearTests
             new Mock<IDuplicateDetectionService>().Object,
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
-            new Mock<IFilterService>().Object);
+            new Mock<IFilterService>().Object,
+            new Mock<IDiskTypeDetector>().Object);
     }
 
-    // ── CancelScanCommand ────────────────────────────────────────────────────
+    // ── CancelScanCommand
 
     [Fact]
     public void CancelScanCommand_WhenNotScanning_CannotExecute()
@@ -1038,9 +1058,10 @@ public class MainWindowViewModelDuplicateDisplayTests
             _mockDuplicateService.Object,
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
-            new Mock<IFilterService>().Object);
+            new Mock<IFilterService>().Object,
+            new Mock<IDiskTypeDetector>().Object);
 
-    // ── DuplicateGroup model ─────────────────────────────────────────────────
+    // ── DuplicateGroup model
 
     [Fact]
     public void DuplicateGroup_HasIdentifiedOriginal_TrueWhenOriginalFileSet()
@@ -1215,7 +1236,8 @@ public class MainWindowViewModelDuplicateDisplayTests
                 It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(),
                 It.IsAny<DuplicateDetectionOptions>(),
                 It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<CancellationToken>(),
+                It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
 
         _ = _mockDuplicateService
@@ -1250,7 +1272,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1283,7 +1305,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1316,7 +1338,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1347,7 +1369,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         ];
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync(groups);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1372,7 +1394,7 @@ public class MainWindowViewModelDuplicateDisplayTests
     public async Task DetectDuplicatesCommand_NoDuplicatesFound_EmptyGroupsAndZeroCounts()
     {
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1404,7 +1426,7 @@ public class MainWindowViewModelDuplicateDisplayTests
         };
 
         _ = _mockDuplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileVault.Data.Models.FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
         _ = _mockDuplicateService
             .Setup(s => s.GetDuplicateStatistics(It.IsAny<List<DuplicateGroup>>()))
@@ -1459,9 +1481,10 @@ public class DetectDuplicatesCommandEnableTests
             _mockDuplicateService.Object,
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
-            new Mock<IFilterService>().Object);
+            new Mock<IFilterService>().Object,
+            new Mock<IDiskTypeDetector>().Object);
 
-    // ── Initial state ────────────────────────────────────────────────────────
+    // ── Initial state
 
     [Fact]
     public void DetectDuplicatesCommand_InitialState_IsDisabled()
@@ -1631,9 +1654,10 @@ public class OpenFileOpenFolderCommandTests
             _mockDuplicateService.Object,
             _mockFileOpenService.Object,
             new Mock<IFileAnalysisService>().Object,
-            new Mock<IFilterService>().Object);
+            new Mock<IFilterService>().Object,
+            new Mock<IDiskTypeDetector>().Object);
 
-    // ── Commands are exposed ─────────────────────────────────────────────────
+    // ── Commands are exposed
 
     [Fact]
     public void OpenFileCommand_IsNotNull()
@@ -1787,7 +1811,8 @@ public class DuplicateGroupActionCommandTests
         _mockDuplicateService.Object,
         _mockFileOpenService.Object,
         _mockFileAnalysisService.Object,
-        _mockFilterService.Object);
+        _mockFilterService.Object,
+        new Mock<IDiskTypeDetector>().Object);
 
     // ── Command existence ─────────────────────────────────────────────────────
 
@@ -1904,6 +1929,666 @@ public class DuplicateGroupActionCommandTests
         MainWindowViewModel vm = CreateViewModel();
         Exception ex = Record.Exception(() => vm.DeleteFileCommand.Execute(null));
         Assert.Null(ex);
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Large-scan UI update tests
+// Verifies that scanning many files populates FileResults correctly and that
+// the collection fires a single Reset notification per batch (not N Add events).
+// ─────────────────────────────────────────────────────────────────────────────
+
+public class MainWindowViewModelLargeScanTests
+{
+    private static MainWindowViewModel CreateViewModel(Mock<IFileScanner> scannerMock)
+    {
+        Mock<IFileEntryRepository> repo = new();
+        Mock<IScanJobRepository> jobRepo = new();
+        Mock<IDuplicateDetectionService> dupSvc = new();
+        Mock<IFileOpenService> openSvc = new();
+        Mock<IFileAnalysisService> analysisSvc = new();
+        Mock<IFilterService> filterSvc = new();
+
+        jobRepo.Setup(r => r.AddAsync(It.IsAny<ScanJob>())).Returns(Task.CompletedTask);
+        jobRepo.Setup(r => r.UpdateAsync(It.IsAny<ScanJob>())).Returns(Task.CompletedTask);
+
+        return new MainWindowViewModel(
+            scannerMock.Object, repo.Object, jobRepo.Object,
+            dupSvc.Object, openSvc.Object, analysisSvc.Object, filterSvc.Object,
+            new Mock<IDiskTypeDetector>().Object);
+    }
+
+    private static List<FileEntry> MakeFiles(int count) =>
+        Enumerable.Range(1, count)
+            .Select(i => new FileEntry
+            {
+                FileName = $"track{i:D4}.mp3",
+                FullPath = $@"E:\Music\track{i:D4}.mp3",
+                DirectoryPath = @"E:\Music",
+                FileType = ".mp3",
+                SizeBytes = 5_000_000 + i
+            }).ToList();
+
+    /// <summary>
+    /// Scanning 500 files (all returned only from the final ScanAsync result, none via
+    /// progress callbacks) must populate FileResults with all 500 entries.
+    /// </summary>
+    [Fact]
+    public async Task ScanAsync_LargeResultSet_AllFilesAppearInFileResults()
+    {
+        List<FileEntry> files = MakeFiles(500);
+        Mock<IFileScanner> scannerMock = new();
+        scannerMock
+            .Setup(s => s.ScanAsync(It.IsAny<string>(), It.IsAny<FileScannerOptions>(),
+                It.IsAny<IProgress<ScanProgress>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(files);
+
+        MainWindowViewModel vm = CreateViewModel(scannerMock);
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            vm.FolderPath = tempDir;
+            vm.StartScanCommand.Execute(null);
+
+            // Wait for scan to complete (IsScanning → false)
+            await WaitForAsync(() => !vm.IsScanning, TimeSpan.FromSeconds(10));
+
+            Assert.Equal(500, vm.FileResults.Count);
+            Assert.Equal(500, vm.TotalFilesFound);
+            Assert.Contains("Scan complete", vm.StatusMessage);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    /// <summary>
+    /// Files reported via progress callbacks (streaming during scan) must also appear
+    /// in FileResults — exercising the QueueScanResultForTable / batch-flush path.
+    /// </summary>
+    [Fact]
+    public async Task ScanAsync_LargeResultSet_ProgressStreamedFiles_AllAppearInFileResults()
+    {
+        List<FileEntry> files = MakeFiles(300);
+        Mock<IFileScanner> scannerMock = new();
+        scannerMock
+            .Setup(s => s.ScanAsync(It.IsAny<string>(), It.IsAny<FileScannerOptions>(),
+                It.IsAny<IProgress<ScanProgress>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, FileScannerOptions _, IProgress<ScanProgress> prog, CancellationToken ct) =>
+            {
+                // Stream every file through progress callbacks
+                for (int i = 0; i < files.Count; i++)
+                {
+                    prog.Report(new ScanProgress { FilesScanned = i + 1, LatestFile = files[i] });
+                    if (i % 50 == 0) await Task.Yield();
+                }
+                return files;
+            });
+
+        MainWindowViewModel vm = CreateViewModel(scannerMock);
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            vm.FolderPath = tempDir;
+            vm.StartScanCommand.Execute(null);
+
+            await WaitForAsync(() => !vm.IsScanning, TimeSpan.FromSeconds(15));
+
+            Assert.Equal(300, vm.FileResults.Count);
+            Assert.Equal(300, vm.TotalFilesFound);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    /// <summary>
+    /// FileResults must contain no duplicates even when files are reported both via
+    /// progress callbacks and returned from ScanAsync.
+    /// </summary>
+    [Fact]
+    public async Task ScanAsync_NoDuplicatesInFileResults_WhenFilesReportedBothViaProgressAndReturn()
+    {
+        List<FileEntry> files = MakeFiles(50);
+        Mock<IFileScanner> scannerMock = new();
+        scannerMock
+            .Setup(s => s.ScanAsync(It.IsAny<string>(), It.IsAny<FileScannerOptions>(),
+                It.IsAny<IProgress<ScanProgress>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, FileScannerOptions _, IProgress<ScanProgress> prog, CancellationToken ct) =>
+            {
+                foreach (FileEntry f in files)
+                    prog.Report(new ScanProgress { FilesScanned = 1, LatestFile = f });
+                await Task.Yield();
+                // ScanAsync also returns the same files — reconciliation must skip them
+                return files;
+            });
+
+        MainWindowViewModel vm = CreateViewModel(scannerMock);
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            vm.FolderPath = tempDir;
+            vm.StartScanCommand.Execute(null);
+
+            await WaitForAsync(() => !vm.IsScanning, TimeSpan.FromSeconds(10));
+
+            // No duplicates — exactly 50 unique entries
+            Assert.Equal(50, vm.FileResults.Count);
+            Assert.Equal(50, vm.FileResults.Select(f => f.FullPath).Distinct().Count());
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    /// <summary>
+    /// AddRange on RangeObservableCollection must fire exactly one Reset notification
+    /// (not N individual adds) regardless of how many items are added.
+    /// Reset is used because WPF's ListCollectionView rejects multi-item Add notifications.
+    /// </summary>
+    [Fact]
+    public void RangeObservableCollection_AddRange_FiresSingleResetNotification()
+    {
+        RangeObservableCollection<string> col = [];
+        List<NotifyCollectionChangedEventArgs> events = [];
+        col.CollectionChanged += (_, e) => events.Add(e);
+
+        col.AddRange(Enumerable.Range(1, 1000).Select(i => $"item{i}"));
+
+        Assert.Equal(1000, col.Count);
+        Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, events[0].Action);
+    }
+
+    /// <summary>
+    /// Individual Add on RangeObservableCollection still fires a normal Add notification.
+    /// </summary>
+    [Fact]
+    public void RangeObservableCollection_SingleAdd_FiresAddNotification()
+    {
+        RangeObservableCollection<string> col = [];
+        List<NotifyCollectionChangedAction> actions = [];
+        col.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        col.Add("hello");
+
+        Assert.Single(col);
+        Assert.Single(actions);
+        Assert.Equal(NotifyCollectionChangedAction.Add, actions[0]);
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        DateTime deadline = DateTime.UtcNow + timeout;
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+        }
+        Assert.True(condition(), "Timed out waiting for condition.");
+    }
+}
+
+/// <summary>
+/// Tests for Step 5 action buttons: KeepAllOriginals, DeleteDuplicates, Undo/Redo,
+/// and the four Export commands.
+/// </summary>
+public class MainWindowViewModelStep5Tests
+{
+    // ── helpers ──────────────────────────────────────────────────────────────
+
+    private sealed class TestableStep5ViewModel(
+        IFileScanner fileScanner,
+        IFileEntryRepository fileEntryRepository,
+        IScanJobRepository scanJobRepository,
+        IDuplicateDetectionService duplicateDetectionService,
+        IFileOpenService fileOpenService,
+        IFileAnalysisService fileAnalysisService,
+        IFilterService filterService,
+        IDiskTypeDetector diskTypeDetector,
+        IExportService? exportService,
+        string? folderBrowserResult,
+        bool confirmDelete)
+        : MainWindowViewModel(fileScanner, fileEntryRepository, scanJobRepository,
+            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector, exportService)
+    {
+        protected override string? BrowseForFolder() => folderBrowserResult;
+        protected override bool ConfirmDeleteDuplicates(long count) => confirmDelete;
+    }
+
+    private static TestableStep5ViewModel CreateViewModel(
+        Mock<IExportService>? mockExport = null,
+        string? folderBrowserResult = null,
+        bool confirmDelete = true)
+    {
+        Mock<IFileScanner> mockScanner = new();
+        Mock<IFileEntryRepository> mockFileRepo = new();
+        Mock<IScanJobRepository> mockScanJobRepo = new();
+        Mock<IDuplicateDetectionService> mockDuplicate = new();
+        Mock<IFileOpenService> mockFileOpen = new();
+        Mock<IFileAnalysisService> mockAnalysis = new();
+        Mock<IFilterService> mockFilter = new();
+
+        return new TestableStep5ViewModel(
+            mockScanner.Object,
+            mockFileRepo.Object,
+            mockScanJobRepo.Object,
+            mockDuplicate.Object,
+            mockFileOpen.Object,
+            mockAnalysis.Object,
+            mockFilter.Object,
+            new Mock<IDiskTypeDetector>().Object,
+            mockExport?.Object,
+            folderBrowserResult,
+            confirmDelete);
+    }
+
+    private static int _nextId = 1;
+
+    private static FileEntry MakeEntry(string path) =>
+        new() { Id = _nextId++, FileName = Path.GetFileName(path), FullPath = path, SizeBytes = 100, LastModified = DateTime.UtcNow };
+
+    private static DuplicateGroup MakeGroup(FileEntry original, FileEntry duplicate) =>
+        new()
+        {
+            FileHash = "abc123",
+            FileSizeBytes = 100,
+            OriginalFile = original,
+            Files = [original, duplicate]
+        };
+
+    // ── KeepAllOriginals ──────────────────────────────────────────────────────
+
+    [Fact]
+    public void KeepAllOriginals_WithNoOriginals_SetsStatusMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        vm.KeepAllOriginals();
+
+        Assert.Equal("No suggested original files to keep.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void KeepAllOriginals_WithOriginals_SetsStatusMessageWithCount()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+        vm.OriginalFiles.Add(MakeEntry(@"C:\a\orig1.txt"));
+        vm.OriginalFiles.Add(MakeEntry(@"C:\a\orig2.txt"));
+
+        vm.KeepAllOriginals();
+
+        Assert.Contains("2", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void KeepAllOriginals_CalledTwice_SecondCallMarksZeroNewFiles()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+        vm.OriginalFiles.Add(MakeEntry(@"C:\a\orig1.txt"));
+
+        vm.KeepAllOriginals();
+        Assert.Contains("1", vm.StatusMessage);
+
+        vm.KeepAllOriginals();
+        Assert.Contains("0", vm.StatusMessage);
+    }
+
+    // ── KeepAllOriginalsCommand.CanExecute ────────────────────────────────────
+
+    [Fact]
+    public void KeepAllOriginalsCommand_CanExecute_FalseWhenNoOriginals()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        Assert.False(vm.KeepAllOriginalsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void KeepAllOriginalsCommand_CanExecute_TrueWhenOriginalsPresent()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+        vm.OriginalFiles.Add(MakeEntry(@"C:\a\orig.txt"));
+
+        Assert.True(vm.KeepAllOriginalsCommand.CanExecute(null));
+    }
+
+    // ── DeleteDuplicatesCommand.CanExecute ────────────────────────────────────
+
+    [Fact]
+    public void DeleteDuplicatesCommand_CanExecute_FalseWhenNoDuplicateGroups()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        Assert.False(vm.DeleteDuplicatesCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void DeleteDuplicatesCommand_CanExecute_TrueWhenActionableGroupExists()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+        FileEntry orig = MakeEntry(@"C:\a\orig.txt");
+        FileEntry dup = MakeEntry(@"C:\a\dup.txt");
+        vm.DuplicateGroups.Add(MakeGroup(orig, dup));
+
+        Assert.True(vm.DeleteDuplicatesCommand.CanExecute(null));
+    }
+
+    // ── DeleteDuplicatesAsync ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_WithNoActionableGroups_SetsStatusMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        await vm.DeleteDuplicatesAsync();
+
+        Assert.Equal("No duplicate files to delete. Run duplicate detection first.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_WhenConfirmationDeclined_DoesNotCallService()
+    {
+        Mock<IExportService> mockExport = new();
+        TestableStep5ViewModel vm = CreateViewModel(mockExport, confirmDelete: false);
+        FileEntry orig = MakeEntry(@"C:\a\orig.txt");
+        FileEntry dup = MakeEntry(@"C:\a\dup.txt");
+        vm.DuplicateGroups.Add(MakeGroup(orig, dup));
+
+        await vm.DeleteDuplicatesAsync();
+
+        mockExport.Verify(
+            e => e.DeleteDuplicatesAsync(It.IsAny<IEnumerable<DuplicateGroup>>(), It.IsAny<IProgress<ExportProgressInfo>>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_WhenConfirmed_CallsExportServiceDeleteDuplicates()
+    {
+        Mock<IExportService> mockExport = new();
+        mockExport
+            .Setup(e => e.DeleteDuplicatesAsync(It.IsAny<IEnumerable<DuplicateGroup>>(), It.IsAny<IProgress<ExportProgressInfo>>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1L);
+        TestableStep5ViewModel vm = CreateViewModel(mockExport, confirmDelete: true);
+        FileEntry orig = MakeEntry(@"C:\a\orig.txt");
+        FileEntry dup = MakeEntry(@"C:\a\dup.txt");
+        vm.DuplicateGroups.Add(MakeGroup(orig, dup));
+
+        await vm.DeleteDuplicatesAsync();
+
+        mockExport.Verify(
+            e => e.DeleteDuplicatesAsync(It.IsAny<IEnumerable<DuplicateGroup>>(), It.IsAny<IProgress<ExportProgressInfo>>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Contains("Deleted 1", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task DeleteDuplicatesAsync_ServiceThrows_SetsErrorStatusMessage()
+    {
+        Mock<IExportService> mockExport = new();
+        mockExport
+            .Setup(e => e.DeleteDuplicatesAsync(It.IsAny<IEnumerable<DuplicateGroup>>(), It.IsAny<IProgress<ExportProgressInfo>>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("disk full"));
+        TestableStep5ViewModel vm = CreateViewModel(mockExport, confirmDelete: true);
+        FileEntry orig = MakeEntry(@"C:\a\orig.txt");
+        FileEntry dup = MakeEntry(@"C:\a\dup.txt");
+        vm.DuplicateGroups.Add(MakeGroup(orig, dup));
+
+        await vm.DeleteDuplicatesAsync();
+
+        Assert.Contains("Error deleting duplicates", vm.StatusMessage);
+    }
+
+    // ── DeleteFile / UndoDelete / RedoDelete ──────────────────────────────────
+
+    [Fact]
+    public void DeleteFile_EmptyPath_DoesNothing()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        vm.DeleteFile(string.Empty); // should not throw
+
+        Assert.Equal("Ready to scan", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void UndoDelete_WithEmptyStack_DoesNothing()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        vm.UndoDelete(); // should not throw
+
+        Assert.False(vm.CanUndo);
+    }
+
+    [Fact]
+    public void RedoDelete_WithEmptyStack_DoesNothing()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        vm.RedoDelete(); // should not throw
+
+        Assert.False(vm.CanRedo);
+    }
+
+    // ── CanUndo / CanRedo initial state ───────────────────────────────────────
+
+    [Fact]
+    public void CanUndo_InitiallyFalse()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        Assert.False(vm.CanUndo);
+    }
+
+    [Fact]
+    public void CanRedo_InitiallyFalse()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        Assert.False(vm.CanRedo);
+    }
+
+    // ── ExportDeduplicatedLibraryAsync ────────────────────────────────────────
+
+    [Fact]
+    public async Task ExportDeduplicatedLibraryAsync_WithNoFiles_SetsStatusMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        await vm.ExportDeduplicatedLibraryAsync();
+
+        Assert.Equal("No files available to export.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ExportDeduplicatedLibraryAsync_WhenFolderBrowserCancelled_SetsInvalidMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel(folderBrowserResult: null);
+        vm.FileResults.Add(new FileEntryViewModel(MakeEntry(@"C:\a\file.txt")));
+
+        await vm.ExportDeduplicatedLibraryAsync();
+
+        Assert.Equal("Invalid destination folder.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ExportDeduplicatedLibraryAsync_WithValidFolder_CallsExportService()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            Mock<IExportService> mockExport = new();
+            mockExport
+                .Setup(e => e.ExportDeduplicatedLibraryToFolderAsync(
+                    It.IsAny<IEnumerable<FileEntry>>(),
+                    It.IsAny<IEnumerable<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<IProgress<ExportProgressInfo>>()))
+                .Returns(Task.CompletedTask);
+            TestableStep5ViewModel vm = CreateViewModel(mockExport, folderBrowserResult: tempDir);
+            vm.FileResults.Add(new FileEntryViewModel(MakeEntry(@"C:\a\file.txt")));
+
+            await vm.ExportDeduplicatedLibraryAsync();
+
+            mockExport.Verify(
+                e => e.ExportDeduplicatedLibraryToFolderAsync(
+                    It.IsAny<IEnumerable<FileEntry>>(),
+                    It.IsAny<IEnumerable<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    tempDir,
+                    It.IsAny<IProgress<ExportProgressInfo>>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    // ── ExportOriginalsAsync ──────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ExportOriginalsAsync_WithNoDuplicateGroups_SetsStatusMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        await vm.ExportOriginalsAsync();
+
+        Assert.Equal("No duplicate groups to export originals from.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ExportOriginalsAsync_WhenFolderBrowserCancelled_SetsInvalidMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel(folderBrowserResult: null);
+        FileEntry orig = MakeEntry(@"C:\a\orig.txt");
+        FileEntry dup = MakeEntry(@"C:\a\dup.txt");
+        vm.DuplicateGroups.Add(MakeGroup(orig, dup));
+
+        await vm.ExportOriginalsAsync();
+
+        Assert.Equal("Invalid destination folder.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ExportOriginalsAsync_WithValidFolder_CallsExportService()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            Mock<IExportService> mockExport = new();
+            mockExport
+                .Setup(e => e.ExportOriginalsToFolderAsync(
+                    It.IsAny<List<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<IProgress<ExportProgressInfo>>(),
+                    It.IsAny<IProgress<string>>()))
+                .Returns(Task.CompletedTask);
+            TestableStep5ViewModel vm = CreateViewModel(mockExport, folderBrowserResult: tempDir);
+            FileEntry orig = MakeEntry(@"C:\a\orig.txt");
+            FileEntry dup = MakeEntry(@"C:\a\dup.txt");
+            vm.DuplicateGroups.Add(MakeGroup(orig, dup));
+
+            await vm.ExportOriginalsAsync();
+
+            mockExport.Verify(
+                e => e.ExportOriginalsToFolderAsync(
+                    It.IsAny<List<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    tempDir,
+                    It.IsAny<IProgress<ExportProgressInfo>>(),
+                    It.IsAny<IProgress<string>>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    // ── ExportUniqueFilesAsync ────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ExportUniqueFilesAsync_WithNoFiles_SetsStatusMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+
+        await vm.ExportUniqueFilesAsync();
+
+        Assert.Equal("No files available to export.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ExportUniqueFilesAsync_WhenFolderBrowserCancelled_SetsInvalidMessage()
+    {
+        TestableStep5ViewModel vm = CreateViewModel(folderBrowserResult: null);
+        vm.FileResults.Add(new FileEntryViewModel(MakeEntry(@"C:\a\file.txt")));
+
+        await vm.ExportUniqueFilesAsync();
+
+        Assert.Equal("Invalid destination folder.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ExportUniqueFilesAsync_WithValidFolder_CallsExportService()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            Mock<IExportService> mockExport = new();
+            mockExport
+                .Setup(e => e.ExportUniqueFilesToFolderAsync(
+                    It.IsAny<IEnumerable<FileEntry>>(),
+                    It.IsAny<IEnumerable<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<IProgress<ExportProgressInfo>>()))
+                .Returns(Task.CompletedTask);
+            TestableStep5ViewModel vm = CreateViewModel(mockExport, folderBrowserResult: tempDir);
+            vm.FileResults.Add(new FileEntryViewModel(MakeEntry(@"C:\a\file.txt")));
+
+            await vm.ExportUniqueFilesAsync();
+
+            mockExport.Verify(
+                e => e.ExportUniqueFilesToFolderAsync(
+                    It.IsAny<IEnumerable<FileEntry>>(),
+                    It.IsAny<IEnumerable<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    tempDir,
+                    It.IsAny<IProgress<ExportProgressInfo>>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    // ── ExportDuplicatesJsonAsync ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task ExportDuplicatesJsonAsync_WithNoDuplicateGroups_ReturnsEarly()
+    {
+        TestableStep5ViewModel vm = CreateViewModel();
+        string statusBefore = vm.StatusMessage;
+
+        await vm.ExportDuplicatesJsonAsync();
+
+        Assert.Equal(statusBefore, vm.StatusMessage);
     }
 }
 

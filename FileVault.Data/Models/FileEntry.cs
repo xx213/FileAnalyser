@@ -5,7 +5,7 @@ namespace FileVault.Data.Models;
 /// </summary>
 public class FileEntry
 {
-    public int Id { get; set; }
+    public long Id { get; set; }
 
     /// <summary>Full path to the file</summary>
     public string FullPath { get; set; } = string.Empty;
@@ -38,7 +38,7 @@ public class FileEntry
     public string DirectoryPath { get; set; } = string.Empty;
 
     /// <summary>Foreign key: ID of the scan job that discovered this file.</summary>
-    public int ScanJobId { get; set; }
+    public long ScanJobId { get; set; }
 
     /// <summary>Navigation property: The scan job that discovered this file.</summary>
     public virtual ScanJob ScanJob { get; set; } = null!;

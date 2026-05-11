@@ -56,6 +56,7 @@ public partial class App : Application
         _ = services.AddScoped<IFileAnalysisService, FileAnalysisService>();
         _ = services.AddScoped<IFilterService, FilterService>();
         _ = services.AddScoped<IExportService, ExportService>();
+        _ = services.AddSingleton<IDiskTypeDetector, WindowsDiskTypeDetector>();
 
         // Register ViewModels
         _ = services.AddScoped<MainWindowViewModel>();

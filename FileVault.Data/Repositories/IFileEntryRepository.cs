@@ -11,7 +11,7 @@ public interface IFileEntryRepository
     /// <summary>
     /// Gets a file entry by its ID.
     /// </summary>
-    Task<FileEntry?> GetByIdAsync(int id);
+    Task<FileEntry?> GetByIdAsync(long id);
 
     /// <summary>
     /// Gets all file entries from the database.
@@ -21,7 +21,7 @@ public interface IFileEntryRepository
     /// <summary>
     /// Gets all file entries for a specific scan job.
     /// </summary>
-    Task<List<FileEntry>> GetByScanJobAsync(int scanJobId);
+    Task<List<FileEntry>> GetByScanJobAsync(long scanJobId);
 
     /// <summary>
     /// Gets a file entry by its full path.
@@ -46,7 +46,7 @@ public interface IFileEntryRepository
     /// <summary>
     /// Deletes a file entry by its ID.
     /// </summary>
-    Task DeleteAsync(int id);
+    Task DeleteAsync(long id);
 
     /// <summary>
     /// Checks if a file entry exists by full path.
@@ -56,5 +56,5 @@ public interface IFileEntryRepository
     /// <summary>
     /// Gets the count of file entries for a specific scan job.
     /// </summary>
-    Task<int> GetCountByScanJobAsync(int scanJobId);
+    Task<int> GetCountByScanJobAsync(long scanJobId);
 }

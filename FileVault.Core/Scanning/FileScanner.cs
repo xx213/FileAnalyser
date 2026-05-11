@@ -104,12 +104,8 @@ public class FileScanner : IFileScanner
         {
             _logger?.LogInformation($"Starting scan: {rootPath}");
 
-            // Recursively scan directories
+            // Recursively scan directories (emits IsComplete report internally at depth 0)
             await ScanDirectoryAsync(rootPath, results, options, progress, scanProgress, startTime, depth, cancellationToken);
-
-            scanProgress.IsComplete = true;
-            scanProgress.Elapsed = DateTime.UtcNow - startTime;
-            progress?.Report(scanProgress);
 
             _logger?.LogInformation($"Scan completed: {results.Count} files found in {scanProgress.Elapsed.TotalSeconds:F2}s");
 
@@ -206,6 +202,9 @@ public class FileScanner : IFileScanner
 
     /// <summary>
     /// Recursively scans a directory and its subdirectories.
+    /// Skips individual bad directories rather than aborting the whole scan.
+    /// Reports a batch to <paramref name="progress"/> every 100 files discovered,
+    /// and sends a final IsComplete report when depth returns to 0.
     /// </summary>
     private async Task ScanDirectoryAsync(
         string directoryPath,
@@ -229,99 +228,141 @@ public class FileScanner : IFileScanner
             return;
         }
 
+        // --- enumerate files -------------------------------------------------
+        string[] files = [];
         try
         {
-            // Get files in current directory
-            string[] files = Directory.GetFiles(directoryPath);
+            files = Directory.GetFiles(directoryPath);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger?.LogWarning($"Access denied listing files in {directoryPath}: {ex.Message}");
+            scanProgress.Errors.Add(directoryPath);
+        }
+        catch (IOException ex)
+        {
+            _logger?.LogWarning($"IO error listing files in {directoryPath}: {ex.Message}");
+            scanProgress.Errors.Add(directoryPath);
+        }
 
-            foreach (string filePath in files)
+        foreach (string filePath in files)
+        {
+            if (cancellationToken.IsCancellationRequested || _isCancelled)
+            {
+                throw new OperationCanceledException();
+            }
+
+            try
+            {
+                FileInfo fileInfo = new(filePath);
+
+                if (!ShouldIncludeFile(fileInfo, options))
+                {
+                    continue;
+                }
+
+                FileEntry entry = new()
+                {
+                    FileName = fileInfo.Name,
+                    FullPath = fileInfo.FullName,
+                    DirectoryPath = fileInfo.DirectoryName ?? string.Empty,
+                    FileType = fileInfo.Extension,
+                    SizeBytes = fileInfo.Length,
+                    LastModified = fileInfo.LastWriteTimeUtc,
+                    DiscoveredAt = DateTime.UtcNow,
+                    IsOnDisk = true,
+                    IsCloudFile = options.DetectCloudFiles && IsCloudFile(fileInfo)
+                };
+
+                results.Add(entry);
+                scanProgress.FilesScanned++;
+                scanProgress.TotalBytes += fileInfo.Length;
+                scanProgress.CurrentPath = directoryPath;
+                scanProgress.LatestFile = entry;
+                scanProgress.NewFiles.Add(entry);
+
+                // Batch-report every 100 files discovered
+                if (scanProgress.NewFiles.Count >= 100)
+                {
+                    scanProgress.Elapsed = DateTime.UtcNow - startTime;
+                    progress?.Report(scanProgress.Clone());
+                    scanProgress.NewFiles.Clear();
+                    scanProgress.LatestFile = null;
+                }
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger?.LogWarning($"Access denied to file {filePath}: {ex.Message}");
+            }
+            catch (IOException ex)
+            {
+                _logger?.LogWarning($"Error reading file {filePath}: {ex.Message}");
+            }
+        }
+
+        // --- enumerate subdirectories ----------------------------------------
+        if (options.IsRecursive)
+        {
+            string[] directories = [];
+            try
+            {
+                directories = Directory.GetDirectories(directoryPath);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger?.LogWarning($"Access denied listing directories in {directoryPath}: {ex.Message}");
+                scanProgress.Errors.Add(directoryPath);
+            }
+            catch (IOException ex)
+            {
+                _logger?.LogWarning($"IO error listing directories in {directoryPath}: {ex.Message}");
+                scanProgress.Errors.Add(directoryPath);
+            }
+
+            foreach (string subDir in directories)
             {
                 if (cancellationToken.IsCancellationRequested || _isCancelled)
                 {
                     throw new OperationCanceledException();
                 }
 
+                string dirName = Path.GetFileName(subDir);
+                if (options.ExcludeFolders.Contains(dirName))
+                {
+                    _logger?.LogDebug($"Skipping excluded folder: {subDir}");
+                    continue;
+                }
+
+                if (!options.FollowSymbolicLinks && IsSymbolicLink(subDir))
+                {
+                    _logger?.LogDebug($"Skipping symbolic link: {subDir}");
+                    continue;
+                }
+
+                scanProgress.FoldersScanned++;
+
                 try
                 {
-                    FileInfo fileInfo = new(filePath);
-
-                    // Apply filters
-                    if (!ShouldIncludeFile(fileInfo, options))
-                    {
-                        continue;
-                    }
-
-                    // Create file entry
-                    FileEntry entry = new()
-                    {
-                        FileName = fileInfo.Name,
-                        FullPath = fileInfo.FullName,
-                        DirectoryPath = fileInfo.DirectoryName ?? string.Empty,
-                        FileType = fileInfo.Extension,
-                        SizeBytes = fileInfo.Length,
-                        LastModified = fileInfo.LastWriteTimeUtc,
-                        DiscoveredAt = DateTime.UtcNow,
-                        IsOnDisk = true,
-                        IsCloudFile = options.DetectCloudFiles && IsCloudFile(fileInfo)
-                    };
-
-                    results.Add(entry);
-                    scanProgress.FilesScanned++;
-                    scanProgress.TotalBytes += fileInfo.Length;
-                    scanProgress.CurrentPath = directoryPath;
-                    scanProgress.LatestFile = entry;
-
-                    // Report every file for live row streaming; also batch-report every 50 for progress bar
-                    scanProgress.Elapsed = DateTime.UtcNow - startTime;
-                    progress?.Report(scanProgress);
-                    scanProgress.LatestFile = null; // clear after reporting so subsequent batch reports don't re-add
-                }
-                catch (UnauthorizedAccessException ex)
-                {
-                    _logger?.LogWarning($"Access denied to file {filePath}: {ex.Message}");
-                }
-                catch (IOException ex)
-                {
-                    _logger?.LogWarning($"Error reading file {filePath}: {ex.Message}");
-                }
-            }
-
-            // Recursively scan subdirectories
-            if (options.IsRecursive)
-            {
-                string[] directories = Directory.GetDirectories(directoryPath);
-
-                foreach (string subDir in directories)
-                {
-                    if (cancellationToken.IsCancellationRequested || _isCancelled)
-                    {
-                        throw new OperationCanceledException();
-                    }
-
-                    // Check if should exclude this folder
-                    string dirName = Path.GetFileName(subDir);
-                    if (options.ExcludeFolders.Contains(dirName))
-                    {
-                        _logger?.LogDebug($"Skipping excluded folder: {subDir}");
-                        continue;
-                    }
-
-                    // Check for symbolic link if configured
-                    if (!options.FollowSymbolicLinks && IsSymbolicLink(subDir))
-                    {
-                        _logger?.LogDebug($"Skipping symbolic link: {subDir}");
-                        continue;
-                    }
-
-                    scanProgress.FoldersScanned++;
-
                     await ScanDirectoryAsync(subDir, results, options, progress, scanProgress, startTime, depth + 1, cancellationToken);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning($"Error scanning subdirectory {subDir}: {ex.Message}");
+                    scanProgress.Errors.Add(subDir);
                 }
             }
         }
-        catch (UnauthorizedAccessException ex)
+
+        // Final progress flush when we return to the root call
+        if (depth == 0)
         {
-            _logger?.LogWarning($"Access denied to directory {directoryPath}: {ex.Message}");
+            scanProgress.Elapsed = DateTime.UtcNow - startTime;
+            scanProgress.IsComplete = true;
+            progress?.Report(scanProgress.Clone());
+            scanProgress.NewFiles.Clear();
         }
     }
 

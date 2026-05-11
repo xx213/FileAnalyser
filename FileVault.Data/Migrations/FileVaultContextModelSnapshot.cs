@@ -15,7 +15,7 @@ namespace FileVault.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.7");
 
             modelBuilder.Entity("FileVault.Data.Models.FileAnalysis", b =>
                 {
@@ -81,7 +81,7 @@ namespace FileVault.Data.Migrations
                     b.Property<DateTime>("LastModified")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("ScanJobId")
+                    b.Property<long>("ScanJobId")
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("SizeBytes")
@@ -96,7 +96,7 @@ namespace FileVault.Data.Migrations
 
             modelBuilder.Entity("FileVault.Data.Models.ScanJob", b =>
                 {
-                    b.Property<int>("Id")
+                    b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
@@ -117,7 +117,7 @@ namespace FileVault.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("TotalFilesFound")
+                    b.Property<long>("TotalFilesFound")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");

@@ -230,7 +230,7 @@ public class FileEntryRepositoryTests : IAsyncLifetime
             ScanJobId = scanJob.Id
         };
         await _repository.AddAsync(entry);
-        int id = entry.Id;
+        long id = entry.Id;
 
         // Act
         await _repository.DeleteAsync(id);

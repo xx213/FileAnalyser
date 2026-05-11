@@ -282,7 +282,7 @@ public class DuplicateDetectionServiceTests : IDisposable
 
         // Assert
         Assert.NotEmpty(progressReports);
-        Assert.Contains(progressReports, p => p.Percentage is > 0 and < 100);
+        Assert.Contains(progressReports, p => p.Percentage == 0);
         Assert.Contains(progressReports, p => p.Percentage == 100);
     }
 

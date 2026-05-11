@@ -7,10 +7,10 @@ namespace FileVault.Data.Models;
 public class FileAnalysis
 {
     /// <summary>Unique identifier for the analysis result.</summary>
-    public int Id { get; set; }
+    public long Id { get; set; }
 
     /// <summary>Foreign key: ID of the file being analyzed.</summary>
-    public int FileEntryId { get; set; }
+    public long FileEntryId { get; set; }
 
     /// <summary>Type of analysis performed (Duplicate, Category, Metadata, etc.).</summary>
     public string AnalysisType { get; set; } = string.Empty;

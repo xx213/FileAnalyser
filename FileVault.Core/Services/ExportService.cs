@@ -157,8 +157,8 @@ namespace FileVault.Core.Services;
             .Where(f => f != null && !string.IsNullOrWhiteSpace(f.FullPath))
             .ToList();
 
-        int total = originals.Count;
-        int processed = 0;
+        long total = originals.Count;
+        long processed = 0;
 
         foreach (FileEntry? file in originals)
         {
@@ -229,7 +229,7 @@ namespace FileVault.Core.Services;
             return;
         }
 
-        int processed = 0;
+        long processed = 0;
 
         // Separate locally-available files and cloud-only placeholders to allow queued async handling for cloud files.
         List<FileEntry> localFiles = uniqueFiles.Where(f => f.IsOnDisk).ToList();
@@ -238,7 +238,7 @@ namespace FileVault.Core.Services;
         // Helper to report progress safely
         void ReportProcessed(string? currentFile = null)
         {
-            int proc = Interlocked.Increment(ref processed);
+            long proc = Interlocked.Increment(ref processed);
             progress?.Report(new ExportProgressInfo { ProcessedFiles = proc, TotalFiles = uniqueFiles.Count });
             if (!string.IsNullOrWhiteSpace(currentFile) && currentFileProgress != null)
             {
@@ -431,7 +431,7 @@ namespace FileVault.Core.Services;
             return;
         }
 
-        int processed = 0;
+        long processed = 0;
         foreach (FileEntry file in filesToCopy)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -516,7 +516,7 @@ namespace FileVault.Core.Services;
     }
 
     /// <inheritdoc />
-    public async Task<int> DeleteDuplicatesAsync(
+    public async Task<long> DeleteDuplicatesAsync(
         IEnumerable<DuplicateGroup> duplicateGroups,
         IProgress<ExportProgressInfo>? progress = null,
         IProgress<string>? currentFileProgress = null,
@@ -528,8 +528,8 @@ namespace FileVault.Core.Services;
             .Where(f => !string.IsNullOrWhiteSpace(f.FullPath))
             .ToList();
 
-        int total = toDelete.Count;
-        int deleted = 0;
+        long total = toDelete.Count;
+        long deleted = 0;
 
         progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = total });
 

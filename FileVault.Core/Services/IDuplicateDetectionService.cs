@@ -8,31 +8,31 @@ namespace FileVault.Core.Services;
 public sealed class DuplicateDetectionProgressInfo
 {
     /// <summary>Total candidate files participating in duplicate analysis.</summary>
-    public int TotalCandidateFiles { get; init; }
+    public long TotalCandidateFiles { get; init; }
 
     /// <summary>Files processed so far.</summary>
-    public int ProcessedFiles { get; init; }
+    public long ProcessedFiles { get; init; }
 
     /// <summary>Total number of size groups with more than one file.</summary>
-    public int TotalGroups { get; init; }
+    public long TotalGroups { get; init; }
 
     /// <summary>Number of size groups fully processed so far.</summary>
-    public int ProcessedGroups { get; init; }
+    public long ProcessedGroups { get; init; }
 
     /// <summary>The size, in bytes, of the group currently being processed.</summary>
     public long CurrentGroupSizeBytes { get; init; }
 
     /// <summary>The number of files in the group currently being processed.</summary>
-    public int CurrentGroupFileCount { get; init; }
+    public long CurrentGroupFileCount { get; init; }
 
     /// <summary>How many files in the current group have been processed so far.</summary>
-    public int CurrentGroupProcessedFiles { get; init; }
+    public long CurrentGroupProcessedFiles { get; init; }
 
     /// <summary>A short phase label such as quick identify or full hash.</summary>
     public string Phase { get; init; } = string.Empty;
 
     /// <summary>Percentage complete across all candidate files.</summary>
-    public int Percentage => TotalCandidateFiles <= 0 ? 100 : ProcessedFiles * 100 / TotalCandidateFiles;
+    public int Percentage => TotalCandidateFiles <= 0 ? 100 : (int)(ProcessedFiles * 100 / TotalCandidateFiles);
 }
 
 /// <summary>
@@ -54,7 +54,8 @@ public interface IDuplicateDetectionService
         IEnumerable<FileEntry> files,
         DuplicateDetectionOptions? options = null,
         IProgress<DuplicateDetectionProgressInfo>? progress = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        DuplicateDetectionStrategy? strategy = null);
 
     /// <summary>
     /// Calculates the MD5 hash of a file.

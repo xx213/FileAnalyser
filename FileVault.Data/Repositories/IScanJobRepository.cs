@@ -11,7 +11,7 @@ public interface IScanJobRepository
     /// <summary>
     /// Gets a scan job by its ID.
     /// </summary>
-    Task<ScanJob?> GetByIdAsync(int id);
+    Task<ScanJob?> GetByIdAsync(long id);
 
     /// <summary>
     /// Gets all scan jobs from the database.
@@ -51,7 +51,7 @@ public interface IScanJobRepository
     /// <summary>
     /// Deletes a scan job by its ID (cascades to FileEntries).
     /// </summary>
-    Task DeleteAsync(int id);
+    Task DeleteAsync(long id);
 
     /// <summary>
     /// Gets the count of all scan jobs.

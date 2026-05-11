@@ -17,9 +17,11 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         IEnumerable<FileEntry> files,
         DuplicateDetectionOptions? options = null,
         IProgress<DuplicateDetectionProgressInfo>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DuplicateDetectionStrategy? strategy = null)
     {
         options ??= new DuplicateDetectionOptions();
+        strategy ??= DuplicateDetectionStrategy.Default;
 
         if (!options.Validate(out string? errorMessage))
         {
@@ -29,10 +31,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         List<FileEntry> fileList = files.ToList();
 
         // Filter files based on options
-        fileList = FilterFiles(fileList, options)
-            .OrderBy(f => f.SizeBytes)
-            .ThenBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        fileList = FilterFiles(fileList, options).ToList();
 
         if (fileList.Count == 0)
         {
@@ -59,6 +58,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
             List<DuplicateGroup> confirmedGroups = await ProcessSizeGroupAsync(
                 sizeGroup,
                 options,
+                strategy,
                 progress,
                 totalToProcess,
                 totalGroups,
@@ -202,6 +202,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
     private async Task<List<DuplicateGroup>> ProcessSizeGroupAsync(
         DuplicateGroup sizeGroup,
         DuplicateDetectionOptions options,
+        DuplicateDetectionStrategy strategy,
         IProgress<DuplicateDetectionProgressInfo>? progress,
         int totalToProcess,
         int totalGroups,
@@ -215,6 +216,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
             List<DuplicateGroup> quickHashGroups = await BuildHashGroupsAsync(
                 sizeGroup,
                 options,
+                strategy,
                 progress,
                 totalToProcess,
                 totalGroups,
@@ -233,6 +235,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
                 List<DuplicateGroup> fullHashGroups = await BuildHashGroupsAsync(
                     quickHashGroup,
                     options,
+                    strategy,
                     progress,
                     totalToProcess,
                     totalGroups,
@@ -253,6 +256,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
         return await BuildHashGroupsAsync(
             sizeGroup,
             options,
+            strategy,
             progress,
             totalToProcess,
             totalGroups,
@@ -269,6 +273,7 @@ public class DuplicateDetectionService : IDuplicateDetectionService
     private async Task<List<DuplicateGroup>> BuildHashGroupsAsync(
         DuplicateGroup sizeGroup,
         DuplicateDetectionOptions options,
+        DuplicateDetectionStrategy strategy,
         IProgress<DuplicateDetectionProgressInfo>? progress,
         int totalToProcess,
         int totalGroups,
@@ -281,14 +286,19 @@ public class DuplicateDetectionService : IDuplicateDetectionService
     {
         ConcurrentDictionary<string, DuplicateGroup> hashMap = new(StringComparer.OrdinalIgnoreCase);
         int currentProcessedCount = processedCount;
-        int maxDegreeOfParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount, 4));
+        int maxDegreeOfParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount, strategy.MaxDegreeOfParallelism));
+
+        // On HDD: sort files by path so the read head moves roughly sequentially
+        IEnumerable<FileEntry> filesToProcess = strategy.SortGroupFilesByPath
+            ? sizeGroup.Files.OrderBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
+            : sizeGroup.Files;
 
         ReportDuplicateProgress(progress, totalToProcess, currentProcessedCount, totalGroups, processedGroups, sizeGroup, phase, 0, force: true);
 
         try
         {
             await Parallel.ForEachAsync(
-                sizeGroup.Files,
+                filesToProcess,
                 new ParallelOptions
                 {
                     CancellationToken = cancellationToken,

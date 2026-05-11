@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "FileVault.Desktop": {
+      "commandName": "Project",
+      "nativeDebugging": false
+    }
+  }
+}

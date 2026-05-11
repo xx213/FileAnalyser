@@ -7,7 +7,7 @@ namespace FileVault.Data.Models;
 public class ScanJob
 {
     /// <summary>Unique identifier for the scan job.</summary>
-    public int Id { get; set; }
+    public long Id { get; set; }
 
     /// <summary>Root directory path that was scanned.</summary>
     public string StartPath { get; set; } = string.Empty;
@@ -22,7 +22,7 @@ public class ScanJob
     public string Status { get; set; } = "Running";
 
     /// <summary>Total number of files discovered in this scan.</summary>
-    public int TotalFilesFound { get; set; } = 0;
+    public long TotalFilesFound { get; set; } = 0;
 
     /// <summary>Whether the scan was recursive (included subfolders).</summary>
     public bool IsRecursive { get; set; } = true;

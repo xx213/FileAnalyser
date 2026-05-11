@@ -366,9 +366,9 @@ public class ExportServiceTests : IDisposable
         await File.WriteAllTextAsync(dup1Path, "same");
         await File.WriteAllTextAsync(dup2Path, "same");
 
-        FileEntry unique = new() { FileName = "unique.txt", FullPath = uniquePath, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 6 };
-        FileEntry dup1 = new() { FileName = "dup1.txt", FullPath = dup1Path, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 4 };
-        FileEntry dup2 = new() { FileName = "dup2.txt", FullPath = dup2Path, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 4 };
+        FileEntry unique = new() { Id = 1, FileName = "unique.txt", FullPath = uniquePath, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 6, IsOnDisk = true };
+        FileEntry dup1 = new() { Id = 2, FileName = "dup1.txt", FullPath = dup1Path, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 4, IsOnDisk = true };
+        FileEntry dup2 = new() { Id = 3, FileName = "dup2.txt", FullPath = dup2Path, DirectoryPath = sourceRoot, FileType = ".txt", SizeBytes = 4, IsOnDisk = true };
 
         DuplicateGroup group = MakeGroup(dup1, dup2);
         group.OriginalFile = dup1;
@@ -395,9 +395,9 @@ public class ExportServiceTests : IDisposable
         await File.WriteAllTextAsync(dup1Path, "content");
         await File.WriteAllTextAsync(dup2Path, "content");
 
-        FileEntry orig = new() { FileName = "orig.txt", FullPath = origPath, SizeBytes = 7 };
-        FileEntry dup1 = new() { FileName = "dup1.txt", FullPath = dup1Path, SizeBytes = 7 };
-        FileEntry dup2 = new() { FileName = "dup2.txt", FullPath = dup2Path, SizeBytes = 7 };
+        FileEntry orig = new() { Id = 1, FileName = "orig.txt", FullPath = origPath, SizeBytes = 7 };
+        FileEntry dup1 = new() { Id = 2, FileName = "dup1.txt", FullPath = dup1Path, SizeBytes = 7 };
+        FileEntry dup2 = new() { Id = 3, FileName = "dup2.txt", FullPath = dup2Path, SizeBytes = 7 };
 
         DuplicateGroup group = new()
         {
@@ -407,7 +407,7 @@ public class ExportServiceTests : IDisposable
             OriginalFile = orig
         };
 
-        int deleted = await _sut.DeleteDuplicatesAsync([group]);
+        long deleted = await _sut.DeleteDuplicatesAsync([group]);
 
         Assert.Equal(2, deleted);
         Assert.True(File.Exists(origPath));
@@ -437,7 +437,7 @@ public class ExportServiceTests : IDisposable
             OriginalFile = null  // no original identified
         };
 
-        int deleted = await _sut.DeleteDuplicatesAsync([group]);
+        long deleted = await _sut.DeleteDuplicatesAsync([group]);
 
         Assert.Equal(0, deleted);
         Assert.True(File.Exists(f1Path));
@@ -455,8 +455,8 @@ public class ExportServiceTests : IDisposable
         await File.WriteAllTextAsync(origPath, "hi");
         await File.WriteAllTextAsync(dupPath, "hi");
 
-        FileEntry orig = new() { FileName = "orig.txt", FullPath = origPath, SizeBytes = 2 };
-        FileEntry dup = new() { FileName = "dup.txt", FullPath = dupPath, SizeBytes = 2 };
+        FileEntry orig = new() { Id = 1, FileName = "orig.txt", FullPath = origPath, SizeBytes = 2 };
+        FileEntry dup = new() { Id = 2, FileName = "dup.txt", FullPath = dupPath, SizeBytes = 2 };
 
         DuplicateGroup group = new()
         {

@@ -35,7 +35,7 @@ public class MainWindowViewModelExportCommandTests
             string? folderDialogResult = null)
             : base(fileScanner, fileEntryRepository, scanJobRepository,
                    duplicateDetectionService, fileOpenService, fileAnalysisService,
-                   filterService, exportService)
+                   filterService, new Mock<IDiskTypeDetector>().Object, exportService)
         {
             _saveDialogResult = saveDialogResult;
             _folderDialogResult = folderDialogResult;
@@ -48,7 +48,7 @@ public class MainWindowViewModelExportCommandTests
             => _folderDialogResult;
 
         public bool ConfirmResult { get; set; } = true;
-        protected override bool ConfirmDeleteDuplicates(int count) => ConfirmResult;
+        protected override bool ConfirmDeleteDuplicates(long count) => ConfirmResult;
 
         public void SetDuplicateAnalysisRunForTest(bool value)
         {
@@ -60,8 +60,10 @@ public class MainWindowViewModelExportCommandTests
 
     // ── factory ───────────────────────────────────────────────────────────────
 
+    private static int _fileIdCounter = 0;
     private static FileEntry MakeFile(string name = "test.txt") => new()
     {
+        Id = System.Threading.Interlocked.Increment(ref _fileIdCounter),
         FileName = name,
         FullPath = $@"C:\Dir\{name}",
         DirectoryPath = @"C:\Dir",
@@ -89,37 +91,41 @@ public class MainWindowViewModelExportCommandTests
         string? saveDialogResult = @"C:\Temp\export.csv",
         string? folderDialogResult = DefaultFolderDialogSentinel)
     {
+        bool isNewMock = exportMock == null;
         exportMock ??= new Mock<IExportService>();
-        _ = exportMock.Setup(e => e.ExportToCsvAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                  .Returns(Task.CompletedTask);
-        _ = exportMock.Setup(e => e.ExportToJsonAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                  .Returns(Task.CompletedTask);
-        _ = exportMock.Setup(e => e.ExportDuplicatesToJsonAsync(It.IsAny<IEnumerable<DuplicateGroup>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                  .Returns(Task.CompletedTask);
-        _ = exportMock.Setup(e => e.ExportDeduplicatedLibraryToFolderAsync(
-                It.IsAny<IEnumerable<FileEntry>>(),
-                It.IsAny<IEnumerable<DuplicateGroup>>(),
-                It.IsAny<string>(),
-                It.IsAny<string>(),
-                It.IsAny<IProgress<ExportProgressInfo>>(),
-                It.IsAny<IProgress<string>>(),
-                It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _ = exportMock.Setup(e => e.ExportUniqueFilesToFolderAsync(
-                It.IsAny<IEnumerable<FileEntry>>(),
-                It.IsAny<IEnumerable<DuplicateGroup>>(),
-                It.IsAny<string>(),
-                It.IsAny<string>(),
-                It.IsAny<IProgress<ExportProgressInfo>>(),
-                It.IsAny<IProgress<string>>(),
-                It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _ = exportMock.Setup(e => e.DeleteDuplicatesAsync(
-                It.IsAny<IEnumerable<DuplicateGroup>>(),
-                It.IsAny<IProgress<ExportProgressInfo>>(),
-                It.IsAny<IProgress<string>>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(0);
+        if (isNewMock)
+        {
+            _ = exportMock.Setup(e => e.ExportToCsvAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                      .Returns(Task.CompletedTask);
+            _ = exportMock.Setup(e => e.ExportToJsonAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                      .Returns(Task.CompletedTask);
+            _ = exportMock.Setup(e => e.ExportDuplicatesToJsonAsync(It.IsAny<IEnumerable<DuplicateGroup>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                      .Returns(Task.CompletedTask);
+            _ = exportMock.Setup(e => e.ExportDeduplicatedLibraryToFolderAsync(
+                    It.IsAny<IEnumerable<FileEntry>>(),
+                    It.IsAny<IEnumerable<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<IProgress<ExportProgressInfo>>(),
+                    It.IsAny<IProgress<string>>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            _ = exportMock.Setup(e => e.ExportUniqueFilesToFolderAsync(
+                    It.IsAny<IEnumerable<FileEntry>>(),
+                    It.IsAny<IEnumerable<DuplicateGroup>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<IProgress<ExportProgressInfo>>(),
+                    It.IsAny<IProgress<string>>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            _ = exportMock.Setup(e => e.DeleteDuplicatesAsync(
+                    It.IsAny<IEnumerable<DuplicateGroup>>(),
+                    It.IsAny<IProgress<ExportProgressInfo>>(),
+                    It.IsAny<IProgress<string>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(0);
+        }
 
         return new TestableViewModel(
             new Mock<IFileScanner>().Object,

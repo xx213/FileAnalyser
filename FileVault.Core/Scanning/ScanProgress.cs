@@ -9,12 +9,12 @@ public class ScanProgress
     /// <summary>
     /// Gets or sets the current number of files scanned.
     /// </summary>
-    public int FilesScanned { get; set; }
+    public long FilesScanned { get; set; }
 
     /// <summary>
     /// Gets or sets the current number of folders scanned.
     /// </summary>
-    public int FoldersScanned { get; set; }
+    public long FoldersScanned { get; set; }
 
     /// <summary>
     /// Gets or sets the current scanning directory path.
@@ -66,4 +66,35 @@ public class ScanProgress
     /// Calculates bytes scanned per second (useful for estimating time remaining).
     /// </summary>
     public double BytesPerSecond => Elapsed.TotalSeconds > 0 ? TotalBytes / Elapsed.TotalSeconds : 0;
+
+    /// <summary>
+    /// Files discovered since the last batch progress report.
+    /// Cleared by the scanner after each report so only delta files are sent each time.
+    /// </summary>
+    public List<FileVault.Data.Models.FileEntry> NewFiles { get; set; } = new();
+
+    /// <summary>
+    /// Directories that were skipped due to errors during scanning.
+    /// </summary>
+    public List<string> Errors { get; set; } = new();
+
+    /// <summary>
+    /// Returns a shallow clone with deep-copied NewFiles and Errors lists,
+    /// safe to hand off to a Progress&lt;T&gt; callback without mutation races.
+    /// </summary>
+    public ScanProgress Clone() => new()
+    {
+        FilesScanned = FilesScanned,
+        FoldersScanned = FoldersScanned,
+        CurrentPath = CurrentPath,
+        TotalBytes = TotalBytes,
+        Percentage = Percentage,
+        Elapsed = Elapsed,
+        EstimatedRemaining = EstimatedRemaining,
+        ErrorMessage = ErrorMessage,
+        IsComplete = IsComplete,
+        LatestFile = LatestFile,
+        NewFiles = new List<FileVault.Data.Models.FileEntry>(NewFiles),
+        Errors = new List<string>(Errors)
+    };
 }

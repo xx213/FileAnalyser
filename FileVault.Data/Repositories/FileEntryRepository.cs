@@ -23,7 +23,7 @@ public class FileEntryRepository : IFileEntryRepository
     /// <summary>
     /// Gets a file entry by its ID.
     /// </summary>
-    public async Task<FileEntry?> GetByIdAsync(int id)
+    public async Task<FileEntry?> GetByIdAsync(long id)
     {
         return await _context.FileEntries
             .Include(f => f.ScanJob)
@@ -45,7 +45,7 @@ public class FileEntryRepository : IFileEntryRepository
     /// <summary>
     /// Gets all file entries for a specific scan job.
     /// </summary>
-    public async Task<List<FileEntry>> GetByScanJobAsync(int scanJobId)
+    public async Task<List<FileEntry>> GetByScanJobAsync(long scanJobId)
     {
         return await _context.FileEntries
             .Where(f => f.ScanJobId == scanJobId)
@@ -118,7 +118,7 @@ public class FileEntryRepository : IFileEntryRepository
     /// <summary>
     /// Deletes a file entry by its ID.
     /// </summary>
-    public async Task DeleteAsync(int id)
+    public async Task DeleteAsync(long id)
     {
         FileEntry? entry = await _context.FileEntries.FindAsync(id);
         if (entry != null)
@@ -140,7 +140,7 @@ public class FileEntryRepository : IFileEntryRepository
     /// <summary>
     /// Gets the count of file entries for a specific scan job.
     /// </summary>
-    public async Task<int> GetCountByScanJobAsync(int scanJobId)
+    public async Task<int> GetCountByScanJobAsync(long scanJobId)
     {
         return await _context.FileEntries
             .CountAsync(f => f.ScanJobId == scanJobId);

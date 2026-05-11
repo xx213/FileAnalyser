@@ -202,7 +202,7 @@ public class ScanJobRepositoryTests : IAsyncLifetime
         // Arrange
         ScanJob scanJob = new() { StartPath = "/test", Status = "Running" };
         await _repository.AddAsync(scanJob);
-        int id = scanJob.Id;
+        long id = scanJob.Id;
 
         // Act
         await _repository.DeleteAsync(id);

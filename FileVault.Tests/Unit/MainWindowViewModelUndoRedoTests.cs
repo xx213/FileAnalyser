@@ -23,7 +23,8 @@ public class MainWindowViewModelUndoRedoTests
             new Mock<IDuplicateDetectionService>().Object,
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
-            new Mock<IFilterService>().Object);
+            new Mock<IFilterService>().Object,
+            new Mock<IDiskTypeDetector>().Object);
     }
 
     private static FileEntry MakeFile(string name = "a.txt", long size = 100) => new()

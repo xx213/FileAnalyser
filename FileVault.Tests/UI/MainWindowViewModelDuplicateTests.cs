@@ -38,7 +38,8 @@ public class MainWindowViewModelDuplicateTests
             _duplicateService.Object,
             _fileOpenService.Object,
             _fileAnalysisService.Object,
-            _filterService.Object);
+            _filterService.Object,
+            new Mock<IDiskTypeDetector>().Object);
     }
 
     /// <summary>
@@ -256,7 +257,7 @@ public class MainWindowViewModelDuplicateTests
         }
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([]);
 
         _ = _duplicateService
@@ -285,7 +286,7 @@ public class MainWindowViewModelDuplicateTests
         _viewModel.FileResults.Add(new FileEntryViewModel(file));
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([]);
 
         _ = _duplicateService
@@ -304,7 +305,7 @@ public class MainWindowViewModelDuplicateTests
         _viewModel.FileResults.Add(new FileEntryViewModel(file));
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([]);
 
         _ = _duplicateService
@@ -323,8 +324,8 @@ public class MainWindowViewModelDuplicateTests
         _viewModel.AddFileResult(new FileEntry { FileName = "file2.txt", FullPath = "C:\\file2.txt", SizeBytes = 100 });
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
-            .Returns(async (IEnumerable<FileEntry> _, DuplicateDetectionOptions? _, IProgress<DuplicateDetectionProgressInfo>? progress, CancellationToken _) =>
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
+            .Returns(async (IEnumerable<FileEntry> _, DuplicateDetectionOptions? _, IProgress<DuplicateDetectionProgressInfo>? progress, CancellationToken _, DuplicateDetectionStrategy? _) =>
             {
                 progress?.Report(new DuplicateDetectionProgressInfo
                 {
@@ -346,6 +347,7 @@ public class MainWindowViewModelDuplicateTests
             .Returns(new DuplicateStatistics());
 
         await _viewModel.QuickIdentifyDuplicatesAsync();
+        await Task.Delay(50); // Allow Progress<T> thread-pool callbacks to complete
 
         Assert.Contains("Step 1", _viewModel.CurrentOperationName);
         Assert.Equal(2, _viewModel.OperationTotalFiles);
@@ -375,7 +377,7 @@ public class MainWindowViewModelDuplicateTests
         };
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
 
         _ = _duplicateService
@@ -460,7 +462,7 @@ public class MainWindowViewModelDuplicateTests
         };
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
 
         _ = _duplicateService
@@ -513,7 +515,7 @@ public class MainWindowViewModelDuplicateTests
         };
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group1, group2]);
 
         _ = _duplicateService
@@ -556,7 +558,7 @@ public class MainWindowViewModelDuplicateTests
         };
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
 
         _ = _duplicateService
@@ -591,7 +593,7 @@ public class MainWindowViewModelDuplicateTests
         };
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group2]);
 
         // Act - Second detection
@@ -622,7 +624,7 @@ public class MainWindowViewModelDuplicateTests
         };
 
         _ = _duplicateService
-            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.DetectDuplicatesAsync(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<DuplicateDetectionOptions>(), It.IsAny<IProgress<DuplicateDetectionProgressInfo>>(), It.IsAny<CancellationToken>(), It.IsAny<DuplicateDetectionStrategy?>()))
             .ReturnsAsync([group]);
 
         _ = _duplicateService

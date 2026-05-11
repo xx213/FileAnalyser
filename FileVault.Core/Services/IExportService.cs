@@ -7,9 +7,9 @@ namespace FileVault.Core.Services;
 /// </summary>
 public sealed class ExportProgressInfo
 {
-    public int ProcessedFiles { get; init; }
-    public int TotalFiles { get; init; }
-    public int Percentage => TotalFiles <= 0 ? 100 : ProcessedFiles * 100 / TotalFiles;
+    public long ProcessedFiles { get; init; }
+    public long TotalFiles { get; init; }
+    public int Percentage => TotalFiles <= 0 ? 100 : (int)(ProcessedFiles * 100 / TotalFiles);
 }
 
 /// <summary>
@@ -112,7 +112,7 @@ public interface IExportService
     /// <param name="currentFileProgress">Optional per-file name reporter.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of files deleted.</returns>
-    Task<int> DeleteDuplicatesAsync(
+    Task<long> DeleteDuplicatesAsync(
         IEnumerable<DuplicateGroup> duplicateGroups,
         IProgress<ExportProgressInfo>? progress = null,
         IProgress<string>? currentFileProgress = null,

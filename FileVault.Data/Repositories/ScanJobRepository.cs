@@ -23,7 +23,7 @@ public class ScanJobRepository : IScanJobRepository
     /// <summary>
     /// Gets a scan job by its ID.
     /// </summary>
-    public async Task<ScanJob?> GetByIdAsync(int id)
+    public async Task<ScanJob?> GetByIdAsync(long id)
     {
         return await _context.ScanJobs
             .Include(s => s.FileEntries)
@@ -121,7 +121,7 @@ public class ScanJobRepository : IScanJobRepository
     /// <summary>
     /// Deletes a scan job by its ID (cascades to FileEntries).
     /// </summary>
-    public async Task DeleteAsync(int id)
+    public async Task DeleteAsync(long id)
     {
         ScanJob? scanJob = await _context.ScanJobs.FindAsync(id);
         if (scanJob != null)

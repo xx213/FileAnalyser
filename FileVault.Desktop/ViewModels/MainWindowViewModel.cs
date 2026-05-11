@@ -26,15 +26,16 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private readonly IFileAnalysisService _fileAnalysisService;
     private readonly IFilterService _filterService;
     private readonly IExportService _exportService;
+    private readonly IDiskTypeDetector _diskTypeDetector;
 
     private string _folderPath = string.Empty;
     private string _statusMessage = "Ready to scan";
     private double _scanProgress = 0;
     private string _currentExportingFileName = string.Empty;
     private bool _isScanning = false;
-    private int _totalFilesFound = 0;
+    private long _totalFilesFound = 0;
     private long _totalBytesScanned = 0;
-    private int _totalDuplicateGroups = 0;
+    private long _totalDuplicateGroups = 0;
     private long _totalWastedSpaceBytes = 0;
     private bool _showAdvancedDuplicateOptions = false;
     private bool _showAdvancedStatistics = false;
@@ -54,7 +55,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private ObservableCollection<FileEntry> _filteredResults = [];
     private string _filterSummary = "No filters applied";
     private string _databaseInfo = "Database: SQLite (FileVault.db)";
-    private ObservableCollection<FileEntryViewModel> _fileResults = [];
+    private RangeObservableCollection<FileEntryViewModel> _fileResults = [];
     private ObservableCollection<DuplicateGroup> _duplicateGroups = [];
     private ObservableCollection<FileEntry> _originalFiles = [];
     private readonly HashSet<string> _keptFilePaths = new(StringComparer.OrdinalIgnoreCase);
@@ -68,14 +69,15 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private readonly List<FileEntryViewModel> _pendingScanFileResults = [];
     private readonly object _pendingScanFileResultsLock = new();
     private string _currentOperationName = "Idle";
-    private int _operationFilesProcessed;
-    private int _operationTotalFiles;
+    private long _operationFilesProcessed;
+    private long _operationTotalFiles;
     private TimeSpan _operationElapsed = TimeSpan.Zero;
-    private int _lastOperationProgressUpdateFilesProcessed;
+    private long _lastOperationProgressUpdateFilesProcessed;
     private string _duplicateProgressPhase = "Idle";
     private long _currentDuplicateGroupSizeBytes;
-    private int _currentDuplicateGroupFileCount;
-    private int _currentDuplicateGroupProcessedFiles;
+    private long _currentDuplicateGroupFileCount;
+    private long _currentDuplicateGroupProcessedFiles;
+    private string _scanErrorText = string.Empty;
 
     /// <summary>
     /// Gets or sets the selected folder path for scanning.
@@ -89,15 +91,50 @@ public class MainWindowViewModel : INotifyPropertyChanged
             {
                 _folderPath = value;
                 OnPropertyChanged(nameof(FolderPath));
+                OnPropertyChanged(nameof(HasFolderSelected));
                 ((RelayCommand)StartScanCommand).RaiseCanExecuteChanged();
             }
         }
     }
 
+    /// <summary>True once a valid folder has been selected — drives badge visibility.</summary>
+    public bool HasFolderSelected => !string.IsNullOrWhiteSpace(_folderPath);
+
+    private DriveStorageType _detectedDriveType = DriveStorageType.Unknown;
+
+    /// <summary>
+    /// Gets the detected storage type for the selected folder's drive.
+    /// </summary>
+    public DriveStorageType DetectedDriveType
+    {
+        get => _detectedDriveType;
+        private set
+        {
+            if (_detectedDriveType != value)
+            {
+                _detectedDriveType = value;
+                OnPropertyChanged(nameof(DetectedDriveType));
+                OnPropertyChanged(nameof(DetectedDriveTypeLabel));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Human-readable label shown in the UI for the detected drive type.
+    /// </summary>
+    public string DetectedDriveTypeLabel => _detectedDriveType switch
+    {
+        DriveStorageType.HDD     => "💿  HDD — sequential I/O optimisation active",
+        DriveStorageType.SSD     => "⚡  SATA SSD — parallel I/O optimisation active",
+        DriveStorageType.NVMe    => "🚀  NVMe — maximum parallel I/O active",
+        DriveStorageType.Network => "🌐  Network drive — moderate parallelism active",
+        _                        => "❓  Drive type unknown — default settings"
+    };
+
     /// <summary>
     /// Gets how many files in the current duplicate group have been processed so far.
     /// </summary>
-    public int CurrentDuplicateGroupProcessedFiles
+    public long CurrentDuplicateGroupProcessedFiles
     {
         get => _currentDuplicateGroupProcessedFiles;
         private set
@@ -147,7 +184,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets the number of files in the duplicate group currently being processed.
     /// </summary>
-    public int CurrentDuplicateGroupFileCount
+    public long CurrentDuplicateGroupFileCount
     {
         get => _currentDuplicateGroupFileCount;
         private set
@@ -186,7 +223,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets how many files have been processed for the current long-running operation.
     /// </summary>
-    public int OperationFilesProcessed
+    public long OperationFilesProcessed
     {
         get => _operationFilesProcessed;
         private set
@@ -205,7 +242,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets the total number of files expected for the current long-running operation.
     /// </summary>
-    public int OperationTotalFiles
+    public long OperationTotalFiles
     {
         get => _operationTotalFiles;
         private set
@@ -242,7 +279,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets the remaining files for the current long-running operation.
     /// </summary>
-    public int OperationFilesRemaining => Math.Max(0, OperationTotalFiles - OperationFilesProcessed);
+    public long OperationFilesRemaining => Math.Max(0L, OperationTotalFiles - OperationFilesProcessed);
 
     /// <summary>
     /// Gets the estimated time remaining for the current long-running operation.
@@ -330,6 +367,29 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Full diagnostic text for the last scan error — selectable/copyable in the UI
+    /// so it can be pasted straight into Copilot. Empty when no error has occurred.
+    /// </summary>
+    public string ScanErrorText
+    {
+        get => _scanErrorText;
+        private set
+        {
+            if (_scanErrorText != value)
+            {
+                _scanErrorText = value;
+                OnPropertyChanged(nameof(ScanErrorText));
+                OnPropertyChanged(nameof(HasScanError));
+            }
+        }
+    }
+
+    /// <summary>
+    /// True while ScanErrorText is non-empty — drives Visibility of the error panel.
+    /// </summary>
+    public bool HasScanError => !string.IsNullOrEmpty(ScanErrorText);
+
+    /// <summary>
     /// Name of the file currently being exported, shown in the UI beside the export progress.
     /// </summary>
     public string CurrentExportingFileName
@@ -386,7 +446,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets the total number of files found in current scan.
     /// </summary>
-    public int TotalFilesFound
+    public long TotalFilesFound
     {
         get => _totalFilesFound;
         private set
@@ -452,7 +512,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Gets the total number of duplicate groups found.
     /// </summary>
-    public int TotalDuplicateGroups
+    public long TotalDuplicateGroups
     {
         get => _totalDuplicateGroups;
         private set
@@ -954,6 +1014,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         IFileOpenService fileOpenService,
         IFileAnalysisService fileAnalysisService,
         IFilterService filterService,
+        IDiskTypeDetector diskTypeDetector,
         IExportService? exportService = null)
     {
         _fileScanner = fileScanner ?? throw new ArgumentNullException(nameof(fileScanner));
@@ -963,6 +1024,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         _fileOpenService = fileOpenService ?? throw new ArgumentNullException(nameof(fileOpenService));
         _fileAnalysisService = fileAnalysisService ?? throw new ArgumentNullException(nameof(fileAnalysisService));
         _filterService = filterService ?? throw new ArgumentNullException(nameof(filterService));
+        _diskTypeDetector = diskTypeDetector ?? throw new ArgumentNullException(nameof(diskTypeDetector));
         _exportService = exportService ?? new ExportService();
 
         // Initialize database info
@@ -1129,7 +1191,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             return;
         }
 
-        int totalToDelete = actionableGroups.Sum(g => g.DuplicateFiles.Count);
+        long totalToDelete = actionableGroups.Sum(g => (long)g.DuplicateFiles.Count);
 
         if (!ConfirmDeleteDuplicates(totalToDelete))
             return;
@@ -1156,7 +1218,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         try
         {
-            int deleted = await _exportService.DeleteDuplicatesAsync(
+            long deleted = await _exportService.DeleteDuplicatesAsync(
                 actionableGroups,
                 progress,
                 currentFileProgress);
@@ -1194,6 +1256,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             if (!string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
             {
                 FolderPath = folderPath;
+                DetectedDriveType = _diskTypeDetector.DetectForPath(folderPath);
                 StatusMessage = $"Selected: {folderPath}";
             }
             else if (!string.IsNullOrWhiteSpace(folderPath))
@@ -1238,7 +1301,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Shows a confirmation dialog before deleting duplicates. Virtual to allow override in tests.
     /// </summary>
-    protected virtual bool ConfirmDeleteDuplicates(int count)
+    protected virtual bool ConfirmDeleteDuplicates(long count)
     {
         MessageBoxResult result = System.Windows.MessageBox.Show(
             $"This will permanently delete {count} duplicate file(s) from disk, keeping the identified original in each group.\n\nThis cannot be undone. Continue?",
@@ -1277,6 +1340,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         TotalWastedSpaceBytes = 0;
         ScanProgress = 0;
         HasDuplicateAnalysisRun = false;
+        ScanErrorText = string.Empty;
         lock (_pendingScanFileResultsLock)
         {
             _pendingScanFileResults.Clear();
@@ -1314,21 +1378,31 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 BatchSize = 500
             };
 
-            // Stream each discovered file straight to the DataGrid via progress callback
-            Progress<ScanProgress> progress = new(p =>
+            // ----------------------------------------------------------------
+            // Progress<T> callbacks are marshalled to the UI thread by WPF's
+            // SynchronizationContext, but ONLY when the scanner runs on a
+            // background thread.  Wrapping ScanAsync in Task.Run ensures the
+            // UI thread stays free to process those callbacks as they arrive,
+            // giving the live-streaming "100 files at a time" behaviour.
+            // ----------------------------------------------------------------
+            Progress<ScanProgress> progress = new(batch =>
             {
-                OnScanProgress(p);
-
-                if (p.LatestFile != null)
+                // Add the delta batch to the observable collection in one call
+                // (RangeObservableCollection fires a single CollectionChanged)
+                if (batch.NewFiles.Count > 0)
                 {
-                    QueueScanResultForTable(p.LatestFile);
+                    _fileResults.AddRange(batch.NewFiles.Select(f => new FileEntryViewModel(f)));
                 }
+
+                OnScanProgress(batch);
             });
 
-            List<FileEntry> files = await _fileScanner.ScanAsync(
-                FolderPath,
-                options,
-                progress,
+            List<FileEntry> files = await Task.Run(
+                () => _fileScanner.ScanAsync(
+                    FolderPath,
+                    options,
+                    progress,
+                    _scanCancellationTokenSource.Token),
                 _scanCancellationTokenSource.Token);
 
             System.Diagnostics.Debug.WriteLine($"[SCAN] Scanner returned {files.Count} files");
@@ -1341,54 +1415,67 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 System.Windows.Application.Current.Dispatcher.Invoke(() =>
                 {
                     HashSet<string> existing = [.. FileResults.Select(f => f.FullPath)];
-                    foreach (FileEntry file in files)
+                    List<FileEntryViewModel> missing = files
+                        .Where(f => !existing.Contains(f.FullPath))
+                        .Select(f => new FileEntryViewModel(f))
+                        .ToList();
+
+                    if (missing.Count > 0)
                     {
-                        if (!existing.Contains(file.FullPath))
-                        {
-                            FileResults.Add(new FileEntryViewModel(file));
-                        }
+                        _fileResults.AddRange(missing);
                     }
+
                     TotalFilesFound = FileResults.Count;
                     ScanProgress = 100;
-                    StatusMessage = $"Scan complete: {FileResults.Count} files found";
+                    // StatusMessage already set by OnScanProgress IsComplete handler
                 });
             }
             else
             {
-                foreach (FileEntry file in files)
+                HashSet<string> existing = [.. FileResults.Select(f => f.FullPath)];
+                List<FileEntryViewModel> missing = files
+                    .Where(f => !existing.Contains(f.FullPath))
+                    .Select(f => new FileEntryViewModel(f))
+                    .ToList();
+                if (missing.Count > 0)
                 {
-                    if (!FileResults.Any(f => f.FullPath == file.FullPath))
-                    {
-                        FileResults.Add(new FileEntryViewModel(file));
-                    }
+                    _fileResults.AddRange(missing);
                 }
                 TotalFilesFound = files.Count;
                 ScanProgress = 100;
-                StatusMessage = $"Scan complete: {files.Count} files found";
+                // StatusMessage already set by OnScanProgress IsComplete handler
             }
 
             System.Diagnostics.Debug.WriteLine($"[SCAN] FileResults populated with {FileResults.Count} items");
 
             // Persist to DB and run statistics in a background task
             List<FileEntry> filesToSave = files.ToList();
-            int jobId = scanJob.Id;
+            long jobId = scanJob.Id;
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    int savedCount = 0;
-                    foreach (FileEntry file in filesToSave)
+                    long savedCount = 0;
+
+                    if (jobId > 0)
                     {
-                        try
+                        foreach (FileEntry file in filesToSave)
                         {
-                            file.ScanJobId = jobId;
-                            await _fileEntryRepository.AddAsync(file);
-                            savedCount++;
+                            try
+                            {
+                                file.ScanJobId = jobId;
+                                await _fileEntryRepository.AddAsync(file);
+                                savedCount++;
+                            }
+                            catch (Exception ex)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"[SCAN] Error saving file {file.FileName}: {ex.Message}");
+                            }
                         }
-                        catch (Exception ex)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"[SCAN] Error saving file {file.FileName}: {ex.Message}");
-                        }
+                    }
+                    else
+                    {
+                        System.Diagnostics.Debug.WriteLine("[SCAN] Skipping file persistence — scan job was not saved to DB (Id == 0).");
                     }
 
                     System.Diagnostics.Debug.WriteLine($"[SCAN] Background save complete: {savedCount}/{filesToSave.Count}");
@@ -1437,11 +1524,15 @@ public class MainWindowViewModel : INotifyPropertyChanged
         }
         catch (UnauthorizedAccessException ex)
         {
-            StatusMessage = $"Access denied: {ex.Message}";
+            string msg = BuildScanErrorReport("UnauthorizedAccessException", ex);
+            StatusMessage = "Scan failed — see error panel below";
+            ScanErrorText = msg;
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error: {ex.Message}";
+            string msg = BuildScanErrorReport(ex.GetType().Name, ex);
+            StatusMessage = "Scan failed — see error panel below";
+            ScanErrorText = msg;
             System.Diagnostics.Debug.WriteLine($"[SCAN] Fatal scan error: {ex}");
         }
         finally
@@ -1504,10 +1595,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
 
         void AddBatch()
         {
-            foreach (FileEntryViewModel item in batch)
-            {
-                FileResults.Add(item);
-            }
+            _fileResults.AddRange(batch);
+            TotalFilesFound = _fileResults.Count;
         }
 
         if (System.Windows.Application.Current?.Dispatcher != null)
@@ -1559,25 +1648,58 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Builds a full diagnostic error string that can be selected, copied and
+    /// pasted directly into Copilot to diagnose the failure.
+    /// </summary>
+    private string BuildScanErrorReport(string errorType, Exception ex)
+    {
+        return $"""
+            FILEVAULT SCAN ERROR — paste this into Copilot to diagnose
+            ============================================================
+            Error type : {errorType}
+            Message    : {ex.Message}
+            Folder     : {FolderPath}
+            Time (UTC) : {DateTime.UtcNow:O}
+            Files found: {TotalFilesFound}
+            ------------------------------------------------------------
+            Stack trace:
+            {ex.StackTrace}
+            ------------------------------------------------------------
+            Inner exception: {ex.InnerException?.ToString() ?? "(none)"}
+            ============================================================
+            """;
+    }
+
+    /// <summary>
     /// Handles progress updates from the file scanner.
     /// </summary>
     private void OnScanProgress(ScanProgress progress)
     {
-        int batchedFileCount = progress.IsComplete
-            ? progress.FilesScanned
-            : progress.FilesScanned - (progress.FilesScanned % FileCountUpdateBatchSize);
-
-        if (batchedFileCount > TotalFilesFound)
-        {
-            TotalFilesFound = batchedFileCount;
-        }
-
         TotalBytesScanned = progress.TotalBytes;
-        StatusMessage = $"Found {progress.FilesScanned} files in {progress.FoldersScanned} folders";
 
-        // Update progress bar (0-100%)
-        // Cap at 95% during scan, will reach 100% when scan completes
-        ScanProgress = Math.Min(95, progress.FilesScanned / Math.Max(1, progress.FilesScanned + 100.0) * 100);
+        if (progress.IsComplete)
+        {
+            TotalFilesFound = progress.FilesScanned;
+            string completionText = $"Scan complete — {progress.FilesScanned} files found";
+            if (progress.Errors.Count > 0)
+            {
+                completionText += $" ({progress.Errors.Count} directories skipped)";
+            }
+            StatusMessage = completionText;
+            ScanProgress = 100;
+        }
+        else
+        {
+            // Batch the TotalFilesFound binding update every 25 files to avoid flooding the UI thread
+            if (progress.FilesScanned % 25 == 0)
+            {
+                TotalFilesFound = progress.FilesScanned;
+            }
+
+            StatusMessage = $"Found {progress.FilesScanned} files in {progress.FoldersScanned} folders";
+            // Cap at 95% during scan; reaches 100% on completion
+            ScanProgress = Math.Min(95, progress.FilesScanned / Math.Max(1, progress.FilesScanned + 100.0) * 100);
+        }
     }
 
     /// <summary>
@@ -1649,7 +1771,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             OriginalFiles.Clear();
             TotalDuplicateGroups = 0;
             TotalWastedSpaceBytes = 0;
-            int candidateFileCount = CountDuplicateDetectionCandidateFiles(options);
+            long candidateFileCount = CountDuplicateDetectionCandidateFiles(options);
             StartOperationProgress(statusPrefix, candidateFileCount);
 
             foreach (FileEntryViewModel file in FileResults)
@@ -1675,7 +1797,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
             List<DuplicateGroup> duplicates = await _duplicateDetectionService.DetectDuplicatesAsync(
                 FileResults.Select(f => f.Model).ToList(),
                 options,
-                progress);
+                progress,
+                strategy: DuplicateDetectionStrategy.For(_detectedDriveType));
 
             foreach (DuplicateGroup group in duplicates)
             {
@@ -1739,18 +1862,18 @@ public class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private void StartOperationProgress(string operationName, int totalFiles)
+    private void StartOperationProgress(string operationName, long totalFiles)
     {
         CurrentOperationName = operationName;
-        OperationTotalFiles = Math.Max(0, totalFiles);
+        OperationTotalFiles = Math.Max(0L, totalFiles);
         OperationFilesProcessed = 0;
         OperationElapsed = TimeSpan.Zero;
         _lastOperationProgressUpdateFilesProcessed = 0;
     }
 
-    private void UpdateOperationProgress(int filesProcessed, TimeSpan elapsed, bool force)
+    private void UpdateOperationProgress(long filesProcessed, TimeSpan elapsed, bool force)
     {
-        int normalizedProcessed = Math.Min(OperationTotalFiles, Math.Max(0, filesProcessed));
+        long normalizedProcessed = Math.Min(OperationTotalFiles, Math.Max(0L, filesProcessed));
         if (!force && normalizedProcessed - _lastOperationProgressUpdateFilesProcessed < FileCountUpdateBatchSize)
         {
             return;
@@ -2432,16 +2555,16 @@ public class MainWindowViewModel : INotifyPropertyChanged
         return dlg.ShowDialog() == true ? dlg.FileName : null;
     }
 
-    private int CountOriginalFilesForExport()
+    private long CountOriginalFilesForExport()
     {
         return DuplicateGroups
             .Where(g => g.OriginalFile != null && !string.IsNullOrWhiteSpace(g.OriginalFile.FullPath))
             .Select(g => g.OriginalFile!.FullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count();
+            .LongCount();
     }
 
-    private int CountUniqueFilesForExport()
+    private long CountUniqueFilesForExport()
     {
         HashSet<string> duplicatePaths = new(
             DuplicateGroups.SelectMany(g => g.Files)
@@ -2453,10 +2576,10 @@ public class MainWindowViewModel : INotifyPropertyChanged
             .Where(f => !duplicatePaths.Contains(f.FullPath))
             .Select(f => f.FullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count();
+            .LongCount();
     }
 
-    private int CountDeduplicatedFilesForExport()
+    private long CountDeduplicatedFilesForExport()
     {
         HashSet<string> duplicatePaths = new(
             DuplicateGroups.SelectMany(g => g.Files)
@@ -2474,10 +2597,10 @@ public class MainWindowViewModel : INotifyPropertyChanged
             .Where(f => originalPaths.Contains(f.FullPath) || !duplicatePaths.Contains(f.FullPath))
             .Select(f => f.FullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count();
+            .LongCount();
     }
 
-    private int CountDuplicateDetectionCandidateFiles(DuplicateDetectionOptions options)
+    private long CountDuplicateDetectionCandidateFiles(DuplicateDetectionOptions options)
     {
         IEnumerable<FileEntry> filteredFiles = FileResults
             .Select(f => f.Model)
