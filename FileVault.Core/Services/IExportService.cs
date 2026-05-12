@@ -117,4 +117,23 @@ public interface IExportService
         IProgress<ExportProgressInfo>? progress = null,
         IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Copies all scanned files to a destination folder, preserving the folder structure
+    /// relative to <paramref name="sourceRoot"/>. Useful after a scan — no duplicate
+    /// detection is required before calling this method.
+    /// </summary>
+    /// <param name="files">All scanned files to copy.</param>
+    /// <param name="sourceRoot">The root folder used as the base for relative path calculation.</param>
+    /// <param name="destinationRoot">The destination folder to copy files into.</param>
+    /// <param name="progress">Optional progress reporter.</param>
+    /// <param name="currentFileProgress">Optional per-file name reporter.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task CopyAllFilesToFolderAsync(
+        IEnumerable<FileEntry> files,
+        string sourceRoot,
+        string destinationRoot,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
+        CancellationToken cancellationToken = default);
 }

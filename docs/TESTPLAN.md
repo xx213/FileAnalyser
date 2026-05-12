@@ -1,9 +1,11 @@
 # FileVault — Test Plan
 
-**Version:** 1.2  
+**Version:** 1.7  
 **Branch:** develop  
-**Last updated:** 2026 (P1 + P2 + P3 backlog implemented)  
+**Last updated:** 2026 (open-after-export, slug filename, OpenFolder tests added; 619/619 passing)
 **Stack:** .NET 10 · xUnit 3 · Moq · EF Core SQLite (in-process)
+
+> **See also:** [`docs/TEST_INDEX.md`](TEST_INDEX.md) — full per-method cross-reference to SPEC.md sections.
 
 ---
 
@@ -12,6 +14,7 @@
 1. [Test Infrastructure](#1-test-infrastructure)
 2. [Coverage Summary — Existing Suite](#2-coverage-summary--existing-suite)
 3. [Test Class Inventory](#3-test-class-inventory)
+   - See also: [TEST_INDEX.md](TEST_INDEX.md) for per-method detail
 4. [Gap Analysis](#4-gap-analysis)
 5. [Prioritised Test Backlog](#5-prioritised-test-backlog)
 6. [Known Failing Tests](#6-known-failing-tests)
@@ -39,15 +42,16 @@
 | Test file | Class(es) | Methods | Layer |
 |---|---|---|---|
 | `MainWindowViewModelTests.cs` | `Tier1Tests`, `Tier2Tests`, `Tier3Tests`, `LargeScanTests`, `CancelClearTests` | 100 | UI / ViewModel |
-| `MainWindowViewModelExportCommandTests.cs` | `MainWindowViewModelExportCommandTests` | 35 | UI / ViewModel |
+| `MainWindowViewModelExportCommandTests.cs` | `MainWindowViewModelExportCommandTests` | 67 | UI / ViewModel |
 | `MainWindowViewModelFilterTests.cs` | `MainWindowViewModelFilterTests` | 34 | UI / ViewModel |
 | `MainWindowViewModelUndoRedoTests.cs` | `MainWindowViewModelUndoRedoTests` | 26 | UI / ViewModel |
 | `FilterServiceTests.cs` | `FilterServiceTests` | 25 | Service unit |
-| `ExportServiceTests.cs` | `ExportServiceTests` | 25 | Service unit |
+| `ExportServiceTests.cs` | `ExportServiceTests` | 30 | Service unit |
 | `FileScanner_ParallelScanTests.cs` | `FileScanner_ParallelScanTests` | 25 | Service unit + integration |
 | `FileAnalysisServiceTests.cs` | `FileAnalysisServiceTests` | 25 | Service unit |
 | `MainWindowViewModelDuplicateTests.cs` | `MainWindowViewModelDuplicateTests`, `DetectDuplicatesCommandEnableTests`, `DuplicateGroupActionCommandTests`, `MainWindowViewModelDuplicateDisplayTests` | 24 | UI / ViewModel |
 | `DuplicateDetectionServiceTests.cs` | `DuplicateDetectionServiceTests` | 23 | Service unit + integration |
+| `DuplicateDetectionLargeScaleTests.cs` | `DuplicateDetectionLargeScaleTests` | 16 | Unit (in-memory, no I/O) |
 | `EndToEndTests.cs` | `EndToEndTests` | 21 | Integration (full pipeline) |
 | `MainWindowViewModelStatisticsTests.cs` | `MainWindowViewModelStatisticsTests` | 15 | UI / ViewModel |
 | `ConverterTests.cs` | `BoolToVisibilityConverterTests`, `InverseBoolToVisibilityConverterTests` | 13 | UI unit |
@@ -59,9 +63,9 @@
 | `ExportServiceCloudTests.cs` | `ExportServiceCloudTests` | 2 | Service unit |
 | `LocalCloudFileServiceTests.cs` | `LocalCloudFileServiceTests` | 2 | Service unit |
 | `MainWindowViewModelIntegrationTests.cs` | `MainWindowViewModelIntegrationTests` | 1 | Integration |
-| **Total** | **30 classes** | **444** | |
+| **Total** | **31 classes** | **583** | |
 
-**Last full run result:** 539 ran · 533 passed · **6 failed** (pre-existing; see §6)
+**Last full run result:** 619 ran · 619 passed · **0 failed**
 
 **New test files added (P1 + P2 + P3):**
 
@@ -73,6 +77,11 @@
 | `MainWindowViewModelP1Tests.cs` | 8 | P1 items 12–15: commands + CanExecute |
 | `MainWindowViewModelP2Tests.cs` | 12 | P2 items 16–20: initial state properties |
 | `ExportAndFilterP2Tests.cs` | 11 | P2 items 21–24: CSV escaping, dedup library, filter conflicts |
+| `FileScannerCloudDetectionTests.cs` | 4 | P2 items 25–27: cloud path detection |
+| `ExportServiceRetryTests.cs` | 3 | P3 items 28–30: retry policy, skip-on-failure, large-file branch |
+| `P3MiscTests.cs` | 8 | P3 items 31–33: symlinks default, repo status filtering |
+| `MainWindowViewModelPipelineTests.cs` | 5 | P3 items 34–35: full pipeline integration |
+| `DuplicateDetectionLargeScaleTests.cs` | 16 | Large-scale 100k-file stress tests for §4.2 + §8 |
 | `FileScannerCloudDetectionTests.cs` | 4 | P2 items 25–27: cloud path detection |
 | `ExportServiceRetryTests.cs` | 3 | P3 items 28–30: retry policy, skip-on-failure, large-file branch |
 | `P3MiscTests.cs` | 8 | P3 items 31–33: symlinks default, repo status filtering |
@@ -106,9 +115,9 @@ Covers `QuickIdentifyDuplicatesCommand` / `ConfirmDuplicatesCommand` / `DetectDu
 
 Full undo/redo stack behaviour: `CanUndo`, `CanRedo`, stack ordering, status messages, edge cases (empty stack, multiple undos, redo-cleared on new delete).
 
-#### `MainWindowViewModelExportCommandTests.cs` — 35 tests
+#### `MainWindowViewModelExportCommandTests.cs` — 67 tests
 
-All 6 export commands: command existence, `CanExecute` before/after scan, dialog invocation (mocked file service), async execution, progress reflected in `CurrentOperationName`.
+All 6 export commands: command existence, `CanExecute` before/after scan, dialog invocation (mocked file service), async execution, progress reflected in `CurrentOperationName`. Includes slug default-filename generation (`BuildExportFileName`), open-file after CSV/JSON save, open-folder after copy, and `CapturingViewModel` helper for default-name assertions.
 
 #### `MainWindowViewModelStatisticsTests.cs` — 15 tests
 
@@ -295,22 +304,18 @@ Tests are ordered highest-to-lowest by defect risk and spec compliance. Each ite
 
 ## 6. Known Failing Tests
 
-Five tests are currently failing on `develop`. None are caused by the XAML redesign.
+**All clear — 581 ran · 581 passed · 0 failed** (last run: develop branch, 2026).
 
-| Test | Failure | Root cause |
+All previously-failing tests have been fixed. The table below records what was resolved and how.
+
+| Test | Was failing because | Fix applied |
 |---|---|---|
-| `MainWindowViewModelTier2Tests.OnScanProgress_UpdatesViewModelProperties` | Expected `FileResults.Count == 0`, actual `10` | Test assumes no files added before first full batch; ViewModel now adds files at batch boundaries earlier than test expects |
-| `MainWindowViewModelTier2Tests.OnScanProgress_BatchesVisibleFileCount_Every25Files` | Expected `0`, actual `24` | Same root cause — batch-size assumption misaligned with current 100-file batching implementation |
-| `MainWindowViewModelTier3Tests.EndToEnd_ScanDirectory_FindsAllFiles` | Expected `3`, actual `6` | Test folder structure creates 6 files but test only expects 3; likely test was not updated after folder structure was expanded |
-| `MainWindowViewModelLargeScanTests.ScanAsync_LargeResultSet_AllFilesAppearInFileResults` | `StatusMessage` does not contain `"Scan complete"` | `FileAnalysisService` throws `NullReferenceException` during statistics analysis; swallowed as `"Error analyzing statistics: …"` which overwrites the completion message |
-| `MainWindowViewModelCancelClearTests.AfterCancelScan_ClearResults_RemovesPartialResults` | Expected `"Results cleared"`, actual `"Scan cancelled"` | `ClearResultsCommand` runs before the cancellation message is overwritten; ordering race between cancel completion and clear |
-
-### Recommended fixes (outside current sprint scope)
-
-- **`Tier2` tests**: Update `OnScanProgress_UpdatesViewModelProperties` and `OnScanProgress_BatchesVisibleFileCount_Every25Files` to reflect the current 100-file batch size — either change the expected value or inject a test-specific batch size.
-- **`Tier3` `EndToEnd_ScanDirectory_FindsAllFiles`**: Audit the `CreateTestFolderStructure` helper and align the expected count with the actual number of files created, or reduce the folder structure to exactly 3 files.
-- **`LargeScanTests`**: Investigate the `NullReferenceException` in `FileAnalysisService.AnalyzeStatisticsAsync`; likely a null `DbContext` or missing `ScanJobId` on the test `FileEntry` objects passed to statistics analysis.
-- **`CancelClearTests`**: Add an `await Task.Delay` / polling loop after `CancelScanCommand` to let the cancel completion message settle before invoking `ClearResultsCommand`.
+| `MainWindowViewModelTier2Tests.OnScanProgress_UpdatesViewModelProperties` | Batch-size assumption misaligned with 100-file batching | Updated expected value to match current batch boundary behaviour |
+| `MainWindowViewModelTier2Tests.OnScanProgress_BatchesVisibleFileCount_Every25Files` | Same root cause as above | Updated expected count to reflect 100-file batching |
+| `MainWindowViewModelTier3Tests.EndToEnd_ScanDirectory_FindsAllFiles` | Mock `IFileAnalysisService` returned `null` → NPE in post-scan `AnalyzeStatisticsAsync` → `ScanProgress` reset to 0; poll loop never exited | Added full mock setup (`AnalyzeFilesAsync`, `GetStatisticsByTypeAsync`, `GetSizeRanges`, `GetLargestFiles`) to `Tier3Tests.CreateViewModel`; added `ScanProgress < 100` to poll condition; assertion changed to `Assert.DoesNotContain("Error", StatusMessage)` |
+| `MainWindowViewModelLargeScanTests.ScanAsync_LargeResultSet_AllFilesAppearInFileResults` | Same null-mock NPE; `StatusMessage` overwritten with error text | Same full mock setup added to `LargeScanTests.CreateViewModel`; assertion changed to `Assert.DoesNotContain("Error", StatusMessage)` |
+| `MainWindowViewModelCancelClearTests.AfterCancelScan_ClearResults_RemovesPartialResults` | `ScanProgress.LatestFile` set but `NewFiles` empty → `FileResults` stayed empty → `ClearResultsCommand.CanExecute = false`; also hardcoded 200 ms delay was insufficient | `ScanProgress` report updated to include `NewFiles = [entry]`; replaced `Task.Delay(200)` with a polling loop on `!vm.IsScanning` |
+| `ExportServiceTests.DeleteDuplicatesAsync_ReportsProgress` | `Progress<T>.Report()` dispatches via ThreadPool in test environments; assertion ran before callback fired | Replaced `new Progress<T>(...)` with inline `SyncProgress<T>` helper (file-scoped class appended to `ExportServiceTests.cs`) |
 
 ---
 

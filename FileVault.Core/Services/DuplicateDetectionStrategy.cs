@@ -28,9 +28,13 @@ public sealed record DuplicateDetectionStrategy
         DriveStorageType.SSD     => new() { MaxDegreeOfParallelism = 4, SortGroupFilesByPath = false },
         DriveStorageType.NVMe    => new() { MaxDegreeOfParallelism = 8, SortGroupFilesByPath = false },
         DriveStorageType.Network => new() { MaxDegreeOfParallelism = 2, SortGroupFilesByPath = false },
-        _                        => new() { MaxDegreeOfParallelism = 4, SortGroupFilesByPath = false }
+        _                        => new() { MaxDegreeOfParallelism = 1, SortGroupFilesByPath = true  }
     };
 
-    /// <summary>Default strategy used when no drive type is provided.</summary>
+    /// <summary>
+    /// Default strategy used when no drive type is provided.
+    /// Equivalent to HDD-safe settings (parallelism = 1, sorted paths) so that
+    /// an undetected drive is never treated as SSD and hammered with parallel I/O.
+    /// </summary>
     public static DuplicateDetectionStrategy Default => For(DriveStorageType.Unknown);
 }

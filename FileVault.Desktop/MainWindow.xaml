@@ -306,18 +306,21 @@
                                     </Border>
                                     <TextBlock Text="Review Files" FontSize="18" FontWeight="SemiBold" Foreground="#212529" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <TextBlock Text="Browse and filter your scanned files. Export the list to CSV or JSON before running duplicate detection."
+                                <TextBlock Text="Browse and filter your scanned files. Export the list to CSV or JSON, or copy all files to a new folder — no duplicate detection required."
                                            FontSize="12" Foreground="#6C757D" Margin="34,0,0,0" TextWrapping="Wrap" />
                             </StackPanel>
-                            <!-- Export file list -->
+                            <!-- Export / copy file list -->
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="Export file list:" FontSize="13" Foreground="#495057" VerticalAlignment="Center" Margin="0,0,10,0" />
                                 <Button Command="{Binding ExportCsvCommand}" Content="📄 CSV"
                                         Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13"
                                         ToolTip="Export the full scanned file list to a CSV spreadsheet (opens in Excel)" />
                                 <Button Command="{Binding ExportJsonCommand}" Content="{}{} JSON"
-                                        Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" FontSize="13"
+                                        Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" Margin="0,0,6,0" FontSize="13"
                                         ToolTip="Export the full scanned file list to a JSON file" />
+                                <Button Command="{Binding CopyAllFilesToFolderCommand}" Content="📁 Copy All Files to Folder"
+                                        Style="{StaticResource SecondaryButtonStyle}" Padding="12,7" FontSize="13"
+                                        ToolTip="Copy all scanned files to a new folder, preserving the original subfolder structure. No duplicate detection required." />
                             </StackPanel>
                         </Grid>
 

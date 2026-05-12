@@ -86,4 +86,25 @@ public class FileOpenService : IFileOpenService
             return false;
         }
     }
+
+    /// <summary>
+    /// Opens a folder in Windows Explorer.
+    /// </summary>
+    public void OpenFolder(string folderPath)
+    {
+        try
+        {
+            ProcessStartInfo psi = new()
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{folderPath}\"",
+                UseShellExecute = true
+            };
+            _ = Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Cannot open folder: {folderPath}", ex);
+        }
+    }
 }

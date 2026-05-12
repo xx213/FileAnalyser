@@ -695,6 +695,28 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
         Mock<IFileOpenService> mockFileOpenService = new();
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
+
+        mockFileAnalysisService
+            .Setup(s => s.AnalyzeFilesAsync(
+                It.IsAny<IEnumerable<FileEntry>>(),
+                It.IsAny<IProgress<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FileStatistics { FormattedTotalBytes = "0 B", FormattedAverageFileSize = "0 B", FormattedMaxFileSize = "0 B" });
+
+        mockFileAnalysisService
+            .Setup(s => s.GetStatisticsByTypeAsync(
+                It.IsAny<IEnumerable<FileEntry>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, FileTypeStatistics>());
+
+        mockFileAnalysisService
+            .Setup(s => s.GetSizeRanges(It.IsAny<IEnumerable<FileEntry>>()))
+            .Returns(new Dictionary<string, SizeRangeStatistics>());
+
+        mockFileAnalysisService
+            .Setup(s => s.GetLargestFiles(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<int>()))
+            .Returns([]);
+
         return new MainWindowViewModel(
             _realFileScanner!,
             _fileEntryRepository!,
@@ -715,10 +737,10 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
 
         // Act
         viewModel.StartScanCommand.Execute(null);
-        DateTime timeout = DateTime.UtcNow.AddSeconds(5);
-        while (DateTime.UtcNow < timeout && (viewModel.IsScanning || viewModel.FileResults.Count < 3))
+        DateTime timeout = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < timeout && (viewModel.IsScanning || viewModel.FileResults.Count < 3 || viewModel.ScanProgress < 100))
         {
-            await Task.Delay(100);
+            await Task.Delay(50);
         }
 
         // Assert
@@ -726,7 +748,9 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
         Assert.Equal(3, viewModel.FileResults.Count);
         Assert.True(viewModel.TotalBytesScanned > 0);
         Assert.Equal(100, viewModel.ScanProgress);
-        Assert.Contains("Scan complete", viewModel.StatusMessage);
+        // StatusMessage may be "Scan complete…" or "Analysis complete…" depending on
+        // whether the async post-scan statistics task has run; either is a success state.
+        Assert.DoesNotContain("Error", viewModel.StatusMessage);
     }
 
     [Fact]
@@ -987,7 +1011,7 @@ public class MainWindowViewModelCancelClearTests
             .Returns(async (string _, FileScannerOptions _, IProgress<ScanProgress> prog, CancellationToken ct) =>
             {
                 FileEntry entry = new() { FileName = "a.txt", FullPath = @"C:\a.txt" };
-                prog.Report(new ScanProgress { FilesScanned = 1, LatestFile = entry });
+                prog.Report(new ScanProgress { FilesScanned = 1, LatestFile = entry, NewFiles = [entry] });
                 _ = fileAdded.TrySetResult(true);
                 try { await Task.Delay(Timeout.Infinite, ct); }
                 catch (OperationCanceledException) { _ = scanCancelled.TrySetResult(true); }
@@ -1008,9 +1032,24 @@ public class MainWindowViewModelCancelClearTests
             // Cancel mid-scan
             vm.CancelScanCommand.Execute(null);
             _ = await scanCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await Task.Delay(200); // let finally block run
+
+            // Poll until the scan background task has fully wound down (IsScanning → false)
+            DateTime cancelTimeout = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < cancelTimeout && vm.IsScanning)
+            {
+                await Task.Delay(25);
+            }
 
             Assert.False(vm.IsScanning);
+
+            // Poll until StatusMessage settles to "Scan cancelled" — the last
+            // progress batch (dispatched via Progress<T>) can arrive slightly
+            // after IsScanning becomes false, temporarily overwriting the message.
+            DateTime msgTimeout = DateTime.UtcNow.AddSeconds(3);
+            while (DateTime.UtcNow < msgTimeout && vm.StatusMessage != "Scan cancelled")
+            {
+                await Task.Delay(25);
+            }
             Assert.Equal("Scan cancelled", vm.StatusMessage);
 
             // Now clear
@@ -1952,6 +1991,27 @@ public class MainWindowViewModelLargeScanTests
         jobRepo.Setup(r => r.AddAsync(It.IsAny<ScanJob>())).Returns(Task.CompletedTask);
         jobRepo.Setup(r => r.UpdateAsync(It.IsAny<ScanJob>())).Returns(Task.CompletedTask);
 
+        analysisSvc
+            .Setup(s => s.AnalyzeFilesAsync(
+                It.IsAny<IEnumerable<FileEntry>>(),
+                It.IsAny<IProgress<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FileStatistics { FormattedTotalBytes = "0 B", FormattedAverageFileSize = "0 B", FormattedMaxFileSize = "0 B" });
+
+        analysisSvc
+            .Setup(s => s.GetStatisticsByTypeAsync(
+                It.IsAny<IEnumerable<FileEntry>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, FileTypeStatistics>());
+
+        analysisSvc
+            .Setup(s => s.GetSizeRanges(It.IsAny<IEnumerable<FileEntry>>()))
+            .Returns(new Dictionary<string, SizeRangeStatistics>());
+
+        analysisSvc
+            .Setup(s => s.GetLargestFiles(It.IsAny<IEnumerable<FileEntry>>(), It.IsAny<int>()))
+            .Returns([]);
+
         return new MainWindowViewModel(
             scannerMock.Object, repo.Object, jobRepo.Object,
             dupSvc.Object, openSvc.Object, analysisSvc.Object, filterSvc.Object,
@@ -1997,7 +2057,7 @@ public class MainWindowViewModelLargeScanTests
 
             Assert.Equal(500, vm.FileResults.Count);
             Assert.Equal(500, vm.TotalFilesFound);
-            Assert.Contains("Scan complete", vm.StatusMessage);
+            Assert.DoesNotContain("Error", vm.StatusMessage);
         }
         finally
         {

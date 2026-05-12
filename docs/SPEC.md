@@ -1,9 +1,11 @@
 # FileVault — Functional Specification
 
-**Version:** 1.0  
+**Version:** 1.2  
 **Branch:** develop  
 **Last updated:** 2026  
 **Stack:** .NET 10 · WPF · EF Core · SQLite
+
+> **See also:** [`docs/TEST_INDEX.md`](TEST_INDEX.md) — every spec section cross-referenced to its test coverage.
 
 ---
 
@@ -172,6 +174,7 @@ Filter dimensions:
 | `ExportToCsvAsync` | CSV with header row: `Id`, `FileName`, `FileType`, `SizeBytes`, `FullPath`, `LastModified`, `IsCloudFile`, `CloudProvider` |
 | `ExportToJsonAsync` | JSON array of file entries |
 | `ExportDuplicatesToJsonAsync` | JSON array of `DuplicateGroup` objects |
+| `CopyAllFilesToFolderAsync` | Copies **all** scanned files to a destination folder, preserving relative folder structure — available immediately after a scan, no duplicate detection required |
 | `ExportOriginalsAsync` | Copies original files from duplicate groups to a destination folder, preserving relative folder structure |
 | `ExportUniqueFilesAsync` | Copies all non-duplicate files to a destination folder |
 | `ExportDeduplicatedLibraryAsync` | Copies one file per duplicate group (the original) + all unique files — effectively a clean deduplicated copy of the scanned tree |
@@ -188,6 +191,17 @@ Stores and retrieves `FileAnalysis` records for a given `FileEntry`. Used for pe
 ### 4.6 `LocalCloudFileService` / `ICloudFileService`
 
 Detects whether a file path resides under a known cloud-sync folder (OneDrive, Google Drive, Dropbox) by inspecting shell folder registry keys and environment variables. Sets `IsCloudFile` and `CloudProvider` on discovered `FileEntry` objects.
+
+### 4.7 `FileOpenService` / `IFileOpenService`
+
+Platform service for opening files and folders with the Windows shell.
+
+| Method | Behaviour |
+|---|---|
+| `OpenFile(string filePath)` | Opens the file with its default associated application via `Process.Start` |
+| `OpenContainingFolder(string filePath)` | Opens Explorer with the file selected (`/select,`) |
+| `OpenFolder(string folderPath)` | Opens Explorer showing the given folder |
+| `CanOpenFile(string filePath)` | Returns `true` if the file exists and is accessible |
 
 ---
 
@@ -214,7 +228,7 @@ STEP 3 — Review Files  (hidden when TotalFilesFound == 0)
   Mini stats bar: Files Found | Total Size | DB info
   Collapsible filter panel (Expander, closed by default)
   DataGrid (350 px, sortable columns, row colour by status)
-  [Export CSV]  [Export JSON]
+  [Export CSV]  [Export JSON]  [📁 Copy All Files to Folder]
 
 STEP 4 — Find Duplicates  (hidden when TotalFilesFound == 0)
   [① Quick Identify]  [② Full Confirm]  [⚡ Auto Full Detect]
@@ -313,8 +327,21 @@ The filter panel (Step 3, inside a collapsed `Expander`) exposes:
 
 Each group contains:
 - `List<FileEntry> Files` — all files with the same hash
-- `FileEntry OriginalFile` — the heuristically determined file to keep
+- `FileEntry OriginalFile` — the heuristically determined file to keep (see heuristic below)
+- `List<FileEntry> DuplicateFiles` — `Files` minus `OriginalFile`
+- `bool HasIdentifiedOriginal` — `true` when `OriginalFile` is non-null
 - `long WastedBytes` — sum of all non-original file sizes
+
+### Original File Heuristic
+
+The original is selected by applying the following rules in order (first match wins):
+
+1. **Shortest base name** — the file whose `Path.GetFileNameWithoutExtension` is shortest wins.
+   Files with copy suffixes (e.g. `report (1).pdf`, `report_copy.pdf`) are therefore naturally ranked below the original.
+2. **Tie-break: earliest `LastModified`** — if two or more files share the shortest base name length, the one with the oldest `LastModified` timestamp is chosen as the original.
+3. **Tie-break: alphabetical** — if `LastModified` is also identical, the lexicographically first full path wins.
+
+This heuristic is implemented in `DuplicateDetectionService` and is covered by tests in `DuplicateDetectionOptionsTests` and `DuplicateDetectionServiceTests`.
 
 ### Statistics
 
@@ -330,14 +357,19 @@ Each group contains:
 
 All export commands open a `SaveFileDialog` or `FolderBrowserDialog` to obtain the destination path, then call the appropriate `ExportService` method on a background thread. Progress is reported through `CurrentOperationName` / `OperationFilesProcessed` / `OperationFilesRemaining`.
 
-| Command | Dialog | Output |
-|---|---|---|
-| `ExportCsvCommand` | SaveFile (`.csv`) | All current `FileResults` |
-| `ExportJsonCommand` | SaveFile (`.json`) | All current `FileResults` |
-| `ExportDuplicatesJsonCommand` | SaveFile (`.json`) | `DuplicateGroups` |
-| `ExportOriginalsCommand` | FolderBrowser | Copies original files preserving relative paths |
-| `ExportUniqueFilesCommand` | FolderBrowser | Copies non-duplicate files |
-| `ExportDeduplicatedLibraryCommand` | FolderBrowser | One file per group + unique files |
+**Default filename slug:** For CSV and JSON exports the default filename is derived from the scanned folder path by joining drive letter and path segments with `-` and lowercasing, e.g. `C:\folder1\sub` → `c-folder1-sub.csv`. Falls back to `FileVault-Export.<ext>` when `FolderPath` is empty.
+
+**Post-export open:** After a successful CSV or JSON save the file is opened automatically with its default shell handler. After a successful Copy All Files to Folder operation the destination folder is opened in Windows Explorer.
+
+| Command | Dialog | Output | Post-action |
+|---|---|---|---|
+| `ExportCsvCommand` | SaveFile (`.csv`) | All current `FileResults` | Opens saved file |
+| `ExportJsonCommand` | SaveFile (`.json`) | All current `FileResults` | Opens saved file |
+| `ExportDuplicatesJsonCommand` | SaveFile (`.json`) | `DuplicateGroups` | — |
+| `CopyAllFilesToFolderCommand` | FolderBrowser | Copies **all** scanned files preserving relative paths — enabled as soon as `FileResults.Count > 0`, no duplicate detection required | Opens destination folder |
+| `ExportOriginalsCommand` | FolderBrowser | Copies original files preserving relative paths | — |
+| `ExportUniqueFilesCommand` | FolderBrowser | Copies non-duplicate files | — |
+| `ExportDeduplicatedLibraryCommand` | FolderBrowser | One file per group + unique files | — |
 
 ---
 

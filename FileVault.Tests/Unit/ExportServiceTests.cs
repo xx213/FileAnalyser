@@ -471,10 +471,134 @@ public class ExportServiceTests : IDisposable
 
         await _sut.DeleteDuplicatesAsync(
             [group],
-            progress: new Progress<ExportProgressInfo>(i => reportedPercentages.Add(i.Percentage)),
-            currentFileProgress: new Progress<string>(n => reportedNames.Add(n)));
+            progress: new SyncProgress<ExportProgressInfo>(i => reportedPercentages.Add(i.Percentage)),
+            currentFileProgress: new SyncProgress<string>(n => reportedNames.Add(n)));
 
-        // Allow progress callbacks to fire (they're synchronous in Progress<T> when called on same thread via Report)
         Assert.Contains("dup.txt", reportedNames);
     }
+
+    // ── CopyAllFilesToFolderAsync ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task CopyAllFilesToFolderAsync_CopiesFileToDestination()
+    {
+        string srcDir = Path.Combine(_tempDir, "copy_src");
+        string dstDir = Path.Combine(_tempDir, "copy_dst");
+        Directory.CreateDirectory(srcDir);
+
+        string srcFile = Path.Combine(srcDir, "hello.txt");
+        await File.WriteAllTextAsync(srcFile, "hello");
+
+        FileEntry entry = new()
+        {
+            FileName = "hello.txt",
+            FullPath = srcFile,
+            DirectoryPath = srcDir,
+            FileType = ".txt",
+            SizeBytes = 5,
+            IsOnDisk = true
+        };
+
+        await _sut.CopyAllFilesToFolderAsync([entry], srcDir, dstDir);
+
+        Assert.True(File.Exists(Path.Combine(dstDir, "hello.txt")));
+    }
+
+    [Fact]
+    public async Task CopyAllFilesToFolderAsync_PreservesRelativeFolderStructure()
+    {
+        string srcDir = Path.Combine(_tempDir, "struct_src");
+        string subDir = Path.Combine(srcDir, "sub");
+        string dstDir = Path.Combine(_tempDir, "struct_dst");
+        Directory.CreateDirectory(subDir);
+
+        string srcFile = Path.Combine(subDir, "nested.txt");
+        await File.WriteAllTextAsync(srcFile, "nested");
+
+        FileEntry entry = new()
+        {
+            FileName = "nested.txt",
+            FullPath = srcFile,
+            DirectoryPath = subDir,
+            FileType = ".txt",
+            SizeBytes = 6,
+            IsOnDisk = true
+        };
+
+        await _sut.CopyAllFilesToFolderAsync([entry], srcDir, dstDir);
+
+        Assert.True(File.Exists(Path.Combine(dstDir, "sub", "nested.txt")));
+    }
+
+    [Fact]
+    public async Task CopyAllFilesToFolderAsync_EmptyList_CompletesWithoutError()
+    {
+        string dstDir = Path.Combine(_tempDir, "empty_dst");
+        await _sut.CopyAllFilesToFolderAsync([], @"C:\src", dstDir);
+        Assert.True(Directory.Exists(dstDir));
+    }
+
+    [Fact]
+    public async Task CopyAllFilesToFolderAsync_ReportsProgress()
+    {
+        string srcDir = Path.Combine(_tempDir, "prog_src");
+        string dstDir = Path.Combine(_tempDir, "prog_dst");
+        Directory.CreateDirectory(srcDir);
+
+        string f1 = Path.Combine(srcDir, "a.txt");
+        string f2 = Path.Combine(srcDir, "b.txt");
+        await File.WriteAllTextAsync(f1, "a");
+        await File.WriteAllTextAsync(f2, "b");
+
+        FileEntry e1 = new() { FileName = "a.txt", FullPath = f1, DirectoryPath = srcDir, FileType = ".txt", SizeBytes = 1, IsOnDisk = true };
+        FileEntry e2 = new() { FileName = "b.txt", FullPath = f2, DirectoryPath = srcDir, FileType = ".txt", SizeBytes = 1, IsOnDisk = true };
+
+        List<int> percentages = [];
+        List<string> names = [];
+
+        await _sut.CopyAllFilesToFolderAsync(
+            [e1, e2],
+            srcDir,
+            dstDir,
+            progress: new SyncProgress<ExportProgressInfo>(i => percentages.Add(i.Percentage)),
+            currentFileProgress: new SyncProgress<string>(n => names.Add(n)));
+
+        Assert.Contains(100, percentages);
+        Assert.Contains(f1, names);
+        Assert.Contains(f2, names);
+    }
+
+    [Fact]
+    public async Task CopyAllFilesToFolderAsync_SkipsCloudOnlyFiles()
+    {
+        string srcDir = Path.Combine(_tempDir, "cloud_src");
+        string dstDir = Path.Combine(_tempDir, "cloud_dst");
+        Directory.CreateDirectory(srcDir);
+
+        // Cloud-only file: IsOnDisk = false — should be skipped
+        FileEntry cloudEntry = new()
+        {
+            FileName = "cloud.txt",
+            FullPath = Path.Combine(srcDir, "cloud.txt"),
+            DirectoryPath = srcDir,
+            FileType = ".txt",
+            SizeBytes = 10,
+            IsOnDisk = false,
+            IsCloudFile = true
+        };
+
+        await _sut.CopyAllFilesToFolderAsync([cloudEntry], srcDir, dstDir);
+
+        Assert.False(File.Exists(Path.Combine(dstDir, "cloud.txt")));
+    }
+}
+
+/// <summary>
+/// Synchronous <see cref="IProgress{T}"/> that invokes the callback inline on
+/// <see cref="Report"/>, avoiding the async ThreadPool dispatch of <see cref="Progress{T}"/>
+/// which causes race conditions in unit tests.
+/// </summary>
+file sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
+{
+    public void Report(T value) => handler(value);
 }

@@ -26,4 +26,10 @@ public interface IFileOpenService
     /// <param name="filePath">Full path to the file.</param>
     /// <returns>True if the file can be opened; otherwise, false.</returns>
     bool CanOpenFile(string filePath);
+
+    /// <summary>
+    /// Opens a folder in Windows Explorer.
+    /// </summary>
+    /// <param name="folderPath">Full path to the folder to open.</param>
+    void OpenFolder(string folderPath);
 }

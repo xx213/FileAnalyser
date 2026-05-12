@@ -551,4 +551,63 @@ namespace FileVault.Core.Services;
         await Task.CompletedTask;
         return deleted;
     }
+
+    /// <inheritdoc />
+    public async Task CopyAllFilesToFolderAsync(
+        IEnumerable<FileEntry> files,
+        string sourceRoot,
+        string destinationRoot,
+        IProgress<ExportProgressInfo>? progress = null,
+        IProgress<string>? currentFileProgress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationRoot);
+
+        _ = Directory.CreateDirectory(destinationRoot);
+
+        List<FileEntry> fileList = files
+            .Where(f => !string.IsNullOrWhiteSpace(f.FullPath) && f.IsOnDisk)
+            .GroupBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        long total = fileList.Count;
+        long processed = 0;
+
+        progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = total });
+
+        foreach (FileEntry file in fileList)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                string relPath = Path.GetRelativePath(sourceRoot, file.FullPath);
+                string destPath = Path.Combine(destinationRoot, relPath);
+                string? destDir = Path.GetDirectoryName(destPath);
+                if (!string.IsNullOrWhiteSpace(destDir))
+                {
+                    _ = Directory.CreateDirectory(destDir);
+                }
+
+                if (!File.Exists(destPath))
+                {
+                    await using FileStream src = File.Open(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    await using FileStream dst = File.Open(destPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    await src.CopyToAsync(dst, cancellationToken);
+                }
+            }
+            catch (Exception)
+            {
+                // Skip files that cannot be read; continue with remainder
+            }
+
+            processed++;
+            progress?.Report(new ExportProgressInfo { ProcessedFiles = processed, TotalFiles = total });
+            currentFileProgress?.Report(file.FullPath);
+        }
+
+        progress?.Report(new ExportProgressInfo { ProcessedFiles = total, TotalFiles = total });
+    }
 }

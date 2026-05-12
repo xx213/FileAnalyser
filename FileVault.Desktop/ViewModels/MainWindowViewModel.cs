@@ -128,7 +128,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         DriveStorageType.SSD     => "⚡  SATA SSD — parallel I/O optimisation active",
         DriveStorageType.NVMe    => "🚀  NVMe — maximum parallel I/O active",
         DriveStorageType.Network => "🌐  Network drive — moderate parallelism active",
-        _                        => "❓  Drive type unknown — default settings"
+        _                        => "❓  Drive type unknown — HDD-safe defaults active"
     };
 
     /// <summary>
@@ -439,6 +439,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)QuickIdentifyDuplicatesCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)ConfirmDuplicatesCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)ExportCsvCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)ExportJsonCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)CopyAllFilesToFolderCommand).RaiseCanExecuteChanged();
             }
         }
     }
@@ -973,6 +976,12 @@ public class MainWindowViewModel : INotifyPropertyChanged
     public ICommand DeleteDuplicatesCommand { get; }
 
     /// <summary>
+    /// Gets the command to copy all scanned files to a new folder, preserving the folder structure.
+    /// Available immediately after a scan — no duplicate detection required.
+    /// </summary>
+    public ICommand CopyAllFilesToFolderCommand { get; }
+
+    /// <summary>
     /// Gets the command to undo the last delete operation.
     /// Restores the deleted file entry and any removed duplicate groups in memory.
     /// </summary>
@@ -1046,6 +1055,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             ((RelayCommand)ApplyFiltersCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ExportCsvCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ExportJsonCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)CopyAllFilesToFolderCommand).RaiseCanExecuteChanged();
         };
 
         _duplicateGroups.CollectionChanged += (_, _) =>
@@ -1102,6 +1112,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         ExportUniqueFilesCommand = new RelayCommand(async () => await ExportUniqueFilesAsync(), () => FileResults.Count > 0 && HasDuplicateAnalysisRun && !IsScanning);
         ExportDeduplicatedLibraryCommand = new RelayCommand(async () => await ExportDeduplicatedLibraryAsync(), () => FileResults.Count > 0 && !IsScanning);
         DeleteDuplicatesCommand = new RelayCommand(async () => await DeleteDuplicatesAsync(), () => DuplicateGroups.Any(g => g.HasIdentifiedOriginal && g.DuplicateFiles.Count > 0) && !IsScanning);
+        CopyAllFilesToFolderCommand = new RelayCommand(async () => await CopyAllFilesToFolderAsync(), () => FileResults.Count > 0 && !IsScanning);
     }
 
     /// <summary>
@@ -1172,6 +1183,77 @@ public class MainWindowViewModel : INotifyPropertyChanged
             StatusMessage = $"Error exporting deduplicated library: {ex.Message}";
             ScanProgress = 0;
             CompleteOperationProgress(OperationElapsed);
+        }
+    }
+
+    /// <summary>
+    /// Copies all scanned files to a user-selected folder, preserving the folder structure.
+    /// Available after any scan — duplicate detection is not required.
+    /// </summary>
+    internal async Task CopyAllFilesToFolderAsync()
+    {
+        if (FileResults.Count == 0)
+        {
+            StatusMessage = "No files to copy. Run a scan first.";
+            return;
+        }
+
+        string? destination = BrowseForFolder();
+        if (string.IsNullOrWhiteSpace(destination) || !Directory.Exists(destination))
+        {
+            StatusMessage = "Invalid destination folder.";
+            return;
+        }
+
+        StatusMessage = "Copying files to folder...";
+        ScanProgress = 0;
+        long totalFiles = FileResults.Count;
+        StartOperationProgress("Copy all files", totalFiles);
+        DateTime operationStart = DateTime.UtcNow;
+
+        Progress<ExportProgressInfo> progress = new(info =>
+        {
+            ScanProgress = info.Percentage;
+            StatusMessage = $"Copying files... {info.Percentage}%";
+            UpdateOperationProgress(
+                info.ProcessedFiles,
+                DateTime.UtcNow - operationStart,
+                force: info.Percentage >= 100 || info.ProcessedFiles - _lastOperationProgressUpdateFilesProcessed >= FileCountUpdateBatchSize);
+        });
+
+        Progress<string> currentFileProgress = new(name =>
+        {
+            CurrentExportingFileName = name;
+        });
+
+        try
+        {
+            await _exportService.CopyAllFilesToFolderAsync(
+                FileResults.Select(f => f.Model),
+                FolderPath,
+                destination,
+                progress,
+                currentFileProgress);
+
+            StatusMessage = $"Copy complete — {totalFiles} file(s) copied to {destination}";
+            ScanProgress = 100;
+            CompleteOperationProgress(DateTime.UtcNow - operationStart);
+            CurrentExportingFileName = string.Empty;
+            _fileOpenService.OpenFolder(destination);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Copy cancelled.";
+            ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
+            CurrentExportingFileName = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error copying files: {ex.Message}";
+            ScanProgress = 0;
+            CompleteOperationProgress(OperationElapsed);
+            CurrentExportingFileName = string.Empty;
         }
     }
 
@@ -1645,6 +1727,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
         ((RelayCommand)DetectDuplicatesCommand).RaiseCanExecuteChanged();
         ((RelayCommand)ApplyFiltersCommand).RaiseCanExecuteChanged();
         ((RelayCommand)ExportUniqueFilesCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)ExportCsvCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)ExportJsonCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)CopyAllFilesToFolderCommand).RaiseCanExecuteChanged();
     }
 
     /// <summary>
@@ -2336,6 +2421,23 @@ public class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Builds a slug filename from the scanned folder path, e.g. C:\a\b → c-a-b.
+    /// </summary>
+    private string BuildExportFileName(string extension)
+    {
+        if (string.IsNullOrWhiteSpace(FolderPath))
+            return $"FileVault-Export{extension}";
+
+        string[] parts = FolderPath.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, ':'],
+            StringSplitOptions.RemoveEmptyEntries);
+        string slug = string.Join("-", parts).ToLowerInvariant().Replace(" ", "_");
+        foreach (char c in Path.GetInvalidFileNameChars())
+            slug = slug.Replace(c.ToString(), string.Empty);
+        return $"{slug}{extension}";
+    }
+
+    /// <summary>
     /// Prompts user for a save path and exports FileResults to CSV.
     /// </summary>
     public async Task ExportCsvAsync()
@@ -2345,7 +2447,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             return;
         }
 
-        string? path = PromptSaveFilePath("CSV Files (*.csv)|*.csv", "FileVault-Export.csv");
+        string? path = PromptSaveFilePath("CSV Files (*.csv)|*.csv", BuildExportFileName(".csv"));
         if (string.IsNullOrEmpty(path))
         {
             return;
@@ -2356,6 +2458,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             StatusMessage = "Exporting to CSV…";
             await _exportService.ExportToCsvAsync(FileResults.Select(f => f.Model), path);
             StatusMessage = $"Exported {FileResults.Count} files to {System.IO.Path.GetFileName(path)}";
+            _fileOpenService.OpenFile(path);
         }
         catch (Exception ex)
         {
@@ -2373,7 +2476,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             return;
         }
 
-        string? path = PromptSaveFilePath("JSON Files (*.json)|*.json", "FileVault-Export.json");
+        string? path = PromptSaveFilePath("JSON Files (*.json)|*.json", BuildExportFileName(".json"));
         if (string.IsNullOrEmpty(path))
         {
             return;
@@ -2384,6 +2487,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             StatusMessage = "Exporting to JSON…";
             await _exportService.ExportToJsonAsync(FileResults.Select(f => f.Model), path);
             StatusMessage = $"Exported {FileResults.Count} files to {System.IO.Path.GetFileName(path)}";
+            _fileOpenService.OpenFile(path);
         }
         catch (Exception ex)
         {

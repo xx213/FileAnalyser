@@ -30,6 +30,10 @@
 | **4** | **IMPLEMENTATION_ROADMAP.md** | 7 KB | Sprint planning guide | What to build next |
 | **5** | **QUICK_REFERENCE.md** | 13.3 KB | Developer handbook | Quick answers while coding |
 | **6** | **DOCUMENTATION_SUMMARY.md** | 13.1 KB | This package overview | Package contents & usage |
+| **7** | **SPEC.md** | — | Functional specification | Feature behaviour & contracts |
+| **8** | **TESTPLAN.md** | — | Test plan & coverage table | Test strategy & counts |
+| **9** | **TEST_INDEX.md** | — | Test method index | Locate any test quickly |
+| **10** | **BACKLOG.md** | — | Backlog (bugs, features, ideas) | Track work items |
 
 **Total Documentation:** 75.3 KB (~63,600 words)
 
