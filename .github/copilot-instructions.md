@@ -12,3 +12,5 @@
 - **`docs/TESTPLAN.md` must be updated** whenever a test file is added, removed, or its test count changes — update the coverage table, the new-file table, and the total row.
 - **`docs/TEST_INDEX.md` must be updated** whenever any test method is added, removed, or renamed — add the entry under the correct section and cross-reference it to its SPEC.md section (e.g. `§4.2`). Also update the §5 Summary by Spec Section table if coverage of a section changes.
 - These three documentation updates must be made in the **same commit/PR** as the code change. Never leave them out of scope.
+- **`docs/BACKLOG.md` should be updated** with new work items, bugs, or features — use simple Kanban columns (New → Backlog → Up Next → In Progress → Done). Tag items with type (`[bug]`, `[feature]`, `[ux]`, etc.) and priority (🔴 High, 🟠 Medium, 🟢 Low, 🔵 Idea).
+

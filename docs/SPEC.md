@@ -134,6 +134,20 @@ Progress is reported via `IProgress<DuplicateDetectionProgressInfo>` containing:
 
 After detection, each `DuplicateGroup` has an **original file** identified by heuristic (e.g. oldest by `LastModified`, shallowest path).
 
+#### Disk Type & I/O Strategy
+
+`DuplicateDetectionService` adapts its I/O parallelism based on the detected `DriveStorageType`:
+
+| Drive Type | `MaxDegreeOfParallelism` | `SortGroupFilesByPath` | Rationale |
+|---|---|---|---|
+| **HDD** (spinning disk) | 1 | ✅ true | Sequential reads minimize seek time; path-sorted order reduces head movement |
+| **SSD** (SATA) | 4 | ❌ false | Random I/O is efficient; parallel hashing overlaps latency |
+| **NVMe** (PCIe) | 8 | ❌ false | Extreme parallelism tolerance; no seek penalty |
+| **Network** | 2 | ❌ false | Moderate parallelism to avoid network congestion |
+| **Unknown** (undetected) | 1 | ✅ true | **Defaults to HDD-safe strategy** to avoid hammering an unknown drive with parallel I/O |
+
+When disk type cannot be determined (e.g. Windows registry read fails, or the drive is exotic), the system falls back to HDD-safe settings. This is conservative: if the drive *is* an SSD/NVMe, the user sees slightly slower scan, not a potentially damaged filesystem.
+
 `DuplicateDetectionOptions` defaults:
 
 | Option | Default |

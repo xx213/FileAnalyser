@@ -749,6 +749,17 @@ Each entry maps a test method to its test file, layer, and the SPEC.md section i
 | `ExportButtons_BecomeDisabled_AfterClearResults(csv)` | §9 |
 | `ExportButtons_BecomeDisabled_AfterClearResults(json)` | §9 |
 | `ExportButtons_BecomeDisabled_AfterClearResults(copy)` | §9 |
+| `ExportCsv_DefaultFileName_IsSlugOfFolderPath(C:\folder1\sub, .csv, c-folder1-sub.csv)` | §9 |
+| `ExportCsv_DefaultFileName_IsSlugOfFolderPath(C:\folder1\sub, .json, c-folder1-sub.json)` | §9 |
+| `ExportCsv_DefaultFileName_IsSlugOfFolderPath(D:\My Docs\Reports, .csv, d-my_docs-reports.csv)` | §9 |
+| `ExportCsv_DefaultFileName_IsSlugOfFolderPath(G:\a\b\c, .json, g-a-b-c.json)` | §9 |
+| `ExportCsv_OpensFile_AfterSuccessfulSave` | §9 |
+| `ExportCsv_DoesNotOpenFile_WhenDialogCancelled` | §9 |
+| `ExportJson_OpensFile_AfterSuccessfulSave` | §9 |
+| `ExportJson_DoesNotOpenFile_WhenDialogCancelled` | §9 |
+| `CopyAllFilesToFolder_OpensFolder_AfterSuccessfulCopy` | §9 |
+| `CopyAllFilesToFolder_DoesNotOpenFolder_WhenNoFiles` | §9 |
+| `BuildExportFileName_ReturnsDefault_WhenFolderPathEmpty` | §9 |
 
 ### 4.14 `MainWindowViewModelUndoRedoTests.cs`
 > Layer: UI / ViewModel · Spec: §10 Undo/Redo
