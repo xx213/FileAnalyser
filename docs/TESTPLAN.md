@@ -1,8 +1,8 @@
 # FileVault — Test Plan
 
-**Version:** 1.7  
+**Version:** 1.8  
 **Branch:** develop  
-**Last updated:** 2026 (open-after-export, slug filename, OpenFolder tests added; 619/619 passing)
+**Last updated:** 2026 (Batch copy service added; Statistics properties added for Folders Scanned and Scan Time; 693/693 passing)
 **Stack:** .NET 10 · xUnit 3 · Moq · EF Core SQLite (in-process)
 
 > **See also:** [`docs/TEST_INDEX.md`](TEST_INDEX.md) — full per-method cross-reference to SPEC.md sections.
@@ -49,6 +49,7 @@
 | `ExportServiceTests.cs` | `ExportServiceTests` | 30 | Service unit |
 | `FileScanner_ParallelScanTests.cs` | `FileScanner_ParallelScanTests` | 25 | Service unit + integration |
 | `FileAnalysisServiceTests.cs` | `FileAnalysisServiceTests` | 25 | Service unit |
+| `BatchCopyServiceTests.cs` | `BatchCopyServiceTests` | 13 | Service unit |
 | `MainWindowViewModelDuplicateTests.cs` | `MainWindowViewModelDuplicateTests`, `DetectDuplicatesCommandEnableTests`, `DuplicateGroupActionCommandTests`, `MainWindowViewModelDuplicateDisplayTests` | 24 | UI / ViewModel |
 | `DuplicateDetectionServiceTests.cs` | `DuplicateDetectionServiceTests` | 23 | Service unit + integration |
 | `DuplicateDetectionLargeScaleTests.cs` | `DuplicateDetectionLargeScaleTests` | 16 | Unit (in-memory, no I/O) |
@@ -63,9 +64,19 @@
 | `ExportServiceCloudTests.cs` | `ExportServiceCloudTests` | 2 | Service unit |
 | `LocalCloudFileServiceTests.cs` | `LocalCloudFileServiceTests` | 2 | Service unit |
 | `MainWindowViewModelIntegrationTests.cs` | `MainWindowViewModelIntegrationTests` | 1 | Integration |
-| **Total** | **31 classes** | **583** | |
+| `USBViewerViewModelTests.cs` | `USBViewerViewModelTests` | 8 | UI / ViewModel (new) |
+| **UI Navigation & Resources (NEW)** | | | |
+| `UI/Navigation/AppViewModelNavigationTests.cs` | `AppViewModelNavigationTests` | 8 | UI / ViewModel |
+| `UI/Navigation/PageDataContextTests.cs` | `PageDataContextTests` | 5 | UI / DataContext |
+| `UI/Pages/PageConstructionTests.cs` | `PageConstructionTests` | 8 | UI / XAML |
+| `UI/Resources/ResourceLoadingTests.cs` | `ResourceLoadingTests` | 8 | UI / Resources |
+| `UI/Application/ApplicationStartupTests.cs` | `ApplicationStartupTests` | 5 | UI / Application |
+| `UI/Converters/ConverterTests.cs` | `ConverterTests` | 5 | UI / Converters |
+| `UI/Binding/USBDriveCardBindingTests.cs` | `USBDriveCardBindingTests` | 11 | UI / XAML Binding |
+| **Total** | **40 classes** | **649** | |
 
-**Last full run result:** 619 ran · 619 passed · **0 failed**
+**Last full run result:** 693 ran · 693 passed · **0 failed**  
+**New UI tests:** 62 tests added · 681 total expected after run
 
 **New test files added (P1 + P2 + P3):**
 
@@ -130,6 +141,10 @@ All 6 export commands: command existence, `CanExecute` before/after scan, dialog
 #### `FileEntryViewModelTests.cs` — 7 tests
 
 `FileEntryViewModel` property mapping from `FileEntry`, `StatusColor`, `StatusForeground`, `LocationIcon`, `StatusIcon`, `LocationToolTip`, `StatusToolTip`.
+
+#### `USBViewerViewModelTests.cs` — 8 tests (new)
+
+Collection initialization, refresh command, open folder command (file service), scan drive command callback, event handling for drive detect/remove, status message updates, loading state, no-drives message visibility.
 
 ### 3.2 Service Layer
 

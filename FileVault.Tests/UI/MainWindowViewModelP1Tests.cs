@@ -24,9 +24,10 @@ public class MainWindowViewModelP1Tests
         IFileOpenService fileOpenService,
         IFileAnalysisService fileAnalysisService,
         IFilterService filterService,
-        IDiskTypeDetector diskTypeDetector)
+        IDiskTypeDetector diskTypeDetector,
+        IBatchCopyService batchCopyService)
         : MainWindowViewModel(fileScanner, fileEntryRepository, scanJobRepository,
-            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector)
+            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector, batchCopyService)
     {
         protected override string? BrowseForFolder() => null;
     }
@@ -51,7 +52,8 @@ public class MainWindowViewModelP1Tests
             mockFileOpen.Object,
             mockAnalysis.Object,
             mockFilter.Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
 
         return (vm, mockFileOpen);
     }

@@ -23,9 +23,10 @@ public class MainWindowViewModelP2Tests
         IFileOpenService fileOpenService,
         IFileAnalysisService fileAnalysisService,
         IFilterService filterService,
-        IDiskTypeDetector diskTypeDetector)
+        IDiskTypeDetector diskTypeDetector,
+        IBatchCopyService batchCopyService)
         : MainWindowViewModel(fileScanner, fileEntryRepository, scanJobRepository,
-            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector)
+            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector, batchCopyService)
     {
         protected override string? BrowseForFolder() => null;
     }
@@ -42,7 +43,8 @@ public class MainWindowViewModelP2Tests
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
             new Mock<IFilterService>().Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     // ── P2 item 16: ScanErrorText is empty (not null) before any scan ─────────

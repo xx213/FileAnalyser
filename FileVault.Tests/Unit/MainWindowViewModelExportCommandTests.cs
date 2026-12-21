@@ -35,7 +35,7 @@ public class MainWindowViewModelExportCommandTests
             string? folderDialogResult = null)
             : base(fileScanner, fileEntryRepository, scanJobRepository,
                    duplicateDetectionService, fileOpenService, fileAnalysisService,
-                   filterService, new Mock<IDiskTypeDetector>().Object, exportService)
+                   filterService, new Mock<IDiskTypeDetector>().Object, new Mock<IBatchCopyService>().Object, exportService)
         {
             _saveDialogResult = saveDialogResult;
             _folderDialogResult = folderDialogResult;
@@ -1037,7 +1037,7 @@ public class MainWindowViewModelExportCommandTests
             string? saveResult)
             : base(fileScanner, fileEntryRepository, scanJobRepository,
                    duplicateDetectionService, fileOpenService, fileAnalysisService,
-                   filterService, new Mock<IDiskTypeDetector>().Object, exportService)
+                   filterService, new Mock<IDiskTypeDetector>().Object, new Mock<IBatchCopyService>().Object, exportService)
         {
             _saveResult = saveResult;
         }

@@ -109,7 +109,8 @@ public class MainWindowViewModelIntegrationTests : IDisposable
             mockFileOpenService.Object,
             mockFileAnalysisService.Object,
             mockFilterService.Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
 
         System.Diagnostics.Debug.WriteLine($"[VMTEST] ✓ ViewModel created");
         System.Diagnostics.Debug.WriteLine($"[VMTEST] Initial FileResults count: {viewModel.FileResults.Count}");

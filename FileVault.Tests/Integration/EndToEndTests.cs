@@ -72,7 +72,8 @@ public class EndToEndTests : IAsyncLifetime
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
             filterSvc ?? new FilterService(),
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     // =========================================================================

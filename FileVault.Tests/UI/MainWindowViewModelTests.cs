@@ -39,7 +39,7 @@ public class MainWindowViewModelTier1Tests
         IFilterService filterService,
         IDiskTypeDetector diskTypeDetector)
         : MainWindowViewModel(fileScanner, fileEntryRepository, scanJobRepository,
-            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector)
+            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector, new Mock<IBatchCopyService>().Object)
     {
         protected override string? BrowseForFolder() => null;
     }
@@ -88,7 +88,7 @@ public class MainWindowViewModelTier1Tests
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
         _ = Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object));
+            new MainWindowViewModel(null!, _mockFileEntryRepository.Object, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object, new Mock<IBatchCopyService>().Object));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class MainWindowViewModelTier1Tests
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
         _ = Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object));
+            new MainWindowViewModel(_mockFileScanner.Object, null!, _mockScanJobRepository.Object, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object, new Mock<IBatchCopyService>().Object));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class MainWindowViewModelTier1Tests
         Mock<IFileAnalysisService> mockFileAnalysisService = new();
         Mock<IFilterService> mockFilterService = new();
         _ = Assert.Throws<ArgumentNullException>(() =>
-            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object));
+            new MainWindowViewModel(_mockFileScanner.Object, _mockFileEntryRepository.Object, null!, mockDuplicateService.Object, mockFileOpenService.Object, mockFileAnalysisService.Object, mockFilterService.Object, new Mock<IDiskTypeDetector>().Object, new Mock<IBatchCopyService>().Object));
     }
 
     #endregion
@@ -484,7 +484,8 @@ public class MainWindowViewModelTier2Tests : IAsyncLifetime
             mockFileOpenService.Object,
             mockFileAnalysisService.Object,
             mockFilterService.Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     [Fact]
@@ -725,7 +726,8 @@ public class MainWindowViewModelTier3Tests : IAsyncLifetime
             mockFileOpenService.Object,
             mockFileAnalysisService.Object,
             mockFilterService.Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     [Fact]
@@ -855,7 +857,8 @@ public class MainWindowViewModelCancelClearTests
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
             new Mock<IFilterService>().Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     // ── CancelScanCommand
@@ -1098,7 +1101,8 @@ public class MainWindowViewModelDuplicateDisplayTests
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
             new Mock<IFilterService>().Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
 
     // ── DuplicateGroup model
 
@@ -1521,7 +1525,8 @@ public class DetectDuplicatesCommandEnableTests
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
             new Mock<IFilterService>().Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
 
     // ── Initial state
 
@@ -1694,7 +1699,8 @@ public class OpenFileOpenFolderCommandTests
             _mockFileOpenService.Object,
             new Mock<IFileAnalysisService>().Object,
             new Mock<IFilterService>().Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
 
     // ── Commands are exposed
 
@@ -1851,7 +1857,8 @@ public class DuplicateGroupActionCommandTests
         _mockFileOpenService.Object,
         _mockFileAnalysisService.Object,
         _mockFilterService.Object,
-        new Mock<IDiskTypeDetector>().Object);
+        new Mock<IDiskTypeDetector>().Object,
+        new Mock<IBatchCopyService>().Object);
 
     // ── Command existence ─────────────────────────────────────────────────────
 
@@ -2015,7 +2022,8 @@ public class MainWindowViewModelLargeScanTests
         return new MainWindowViewModel(
             scannerMock.Object, repo.Object, jobRepo.Object,
             dupSvc.Object, openSvc.Object, analysisSvc.Object, filterSvc.Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     private static List<FileEntry> MakeFiles(int count) =>
@@ -2214,11 +2222,12 @@ public class MainWindowViewModelStep5Tests
         IFileAnalysisService fileAnalysisService,
         IFilterService filterService,
         IDiskTypeDetector diskTypeDetector,
+        IBatchCopyService batchCopyService,
         IExportService? exportService,
         string? folderBrowserResult,
         bool confirmDelete)
         : MainWindowViewModel(fileScanner, fileEntryRepository, scanJobRepository,
-            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector, exportService)
+            duplicateDetectionService, fileOpenService, fileAnalysisService, filterService, diskTypeDetector, batchCopyService, exportService)
     {
         protected override string? BrowseForFolder() => folderBrowserResult;
         protected override bool ConfirmDeleteDuplicates(long count) => confirmDelete;
@@ -2246,6 +2255,7 @@ public class MainWindowViewModelStep5Tests
             mockAnalysis.Object,
             mockFilter.Object,
             new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object,
             mockExport?.Object,
             folderBrowserResult,
             confirmDelete);

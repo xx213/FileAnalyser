@@ -24,8 +24,9 @@
 11. [Operation Monitor](#11-operation-monitor)
 12. [Error Handling](#12-error-handling)
 13. [Configuration Defaults](#13-configuration-defaults)
-14. [Non-Functional Requirements](#14-non-functional-requirements)
-15. [Out of Scope](#15-out-of-scope)
+14. [Storage Drive Viewer](#14-storage-drive-viewer)
+15. [Non-Functional Requirements](#15-non-functional-requirements)
+16. [Out of Scope](#16-out-of-scope)
 
 ---
 
@@ -273,9 +274,26 @@ User selects a folder via `SelectFolderCommand` (folder browser dialog), then pr
 - Scan runs on a background thread via `Task.Run`.
 - `CancellationTokenSource` created; `CancelScanCommand` calls `Cancel()`.
 - Each `ScanProgress` batch appended to `FileResults` (`RangeObservableCollection<FileEntryViewModel>`) via `AddRange` to minimise UI churn.
-- `TotalFilesFound` and `TotalBytesScanned` updated on each progress callback.
+- `TotalFilesFound`, `TotalBytesScanned`, `FoldersScannedCount`, and `ElapsedTimeFormatted` updated on each progress callback.
 - On completion: `StatusMessage` = `"Scan complete — N files found"`.
 - On cancellation: `StatusMessage` = `"Scan cancelled"`.
+
+### Statistics
+
+Users are shown real-time and final statistics during/after a scan:
+
+| Statistic | Property | Notes |
+|---|---|---|
+| Files Found | `TotalFilesFound` | Total count of files discovered |
+| Folders Scanned | `FoldersScannedCount` | Count of unique folders traversed (excludes filtered system folders) |
+| Scan Time | `ElapsedTimeFormatted` | Formatted elapsed duration (HH:MM:SS) from scan start to completion or cancellation |
+
+### Results view
+
+After a scan completes, the **View Results** section displays results in a tabbed interface:
+
+- **Duplicates Only** tab: Shows summary of duplicate groups detected (requires separate duplicate detection run via `DetectDuplicatesCommand`; groups appear under this tab once duplicates are confirmed).
+- **All Files** tab: Virtualized scrollable list of all scanned files with names, sizes, and modification dates (suitable for folders with hundreds or thousands of files without performance impact).
 
 ### Error reporting
 
@@ -381,6 +399,7 @@ All export commands open a `SaveFileDialog` or `FolderBrowserDialog` to obtain t
 | `ExportJsonCommand` | SaveFile (`.json`) | All current `FileResults` | Opens saved file |
 | `ExportDuplicatesJsonCommand` | SaveFile (`.json`) | `DuplicateGroups` | — |
 | `CopyAllFilesToFolderCommand` | FolderBrowser | Copies **all** scanned files preserving relative paths — enabled as soon as `FileResults.Count > 0`, no duplicate detection required | Opens destination folder |
+| `BatchCopyCommand` | Textbox + Browse | Copies scanned files in bounded batches with cloud-file support and cancellation | Opens destination folder |
 | `ExportOriginalsCommand` | FolderBrowser | Copies original files preserving relative paths | — |
 | `ExportUniqueFilesCommand` | FolderBrowser | Copies non-duplicate files | — |
 | `ExportDeduplicatedLibraryCommand` | FolderBrowser | One file per group + unique files | — |
@@ -388,6 +407,42 @@ All export commands open a `SaveFileDialog` or `FolderBrowserDialog` to obtain t
 ---
 
 ## 10. File Actions
+
+### Batch Copy
+
+**Purpose:** Systematically copy scanned files to a destination in bounded batches with intelligent cloud-file handling and cancellation support.
+
+**Availability:** Enabled after scan completion when:
+- `FileResults.Count > 0` (at least one file scanned)
+- `!IsScanning` (not currently scanning)
+- `!IsBatchCopying` (not currently copying)
+- `BatchCopyDestinationFolder` is non-empty (valid destination selected)
+
+**Workflow:**
+1. User selects destination via browse button (opens `OpenFolderDialog`)
+2. User clicks "Start Batch Copy" button
+3. `BatchCopyCommand` executes `StartBatchCopyAsync()`:
+   - Gathers file paths from `FileResults`
+   - Calls `BatchCopyService.CopyFilesInBatchAsync()` with progress callback
+   - Updates UI properties in real-time: `BatchCopyProgress`, `BatchCopyStatusMessage`, `BatchCopyCompletedFiles`, `BatchCopyFailedFiles`
+   - On completion: opens destination folder in Windows Explorer (via `IFileOpenService`)
+
+4. User can click "Cancel" button to stop the operation
+
+**Cloud file handling:** 
+- `BatchCopyService.IsCloudFile()` detects OneDrive, Dropbox, Google Drive paths
+- Service does NOT delete source files (preserves OneDrive versioning)
+- Operates on paths as-is; OS handles cloud hydration transparently
+
+**Concurrency:** Up to 5 file operations in parallel (configurable via `MaxConcurrentOperations`). Reduces I/O wait without overwhelming system resources.
+
+**Retry logic:** Each file copy retried up to 3 times on transient failure (e.g., network timeout).
+
+**Filename conflicts:** Automatic rename with numeric suffix (e.g. `file.txt` → `file (1).txt`).
+
+**Progress reporting:** Real-time updates via `BatchCopyProgress` callback (percentage 0–100, file counts, bytes copied, estimated time remaining).
+
+**Cancellation:** `CancelBatchCopyCommand` sets cancellation token; in-flight operations complete or abort gracefully; partial files cleaned up.
 
 ### Delete Duplicates
 
@@ -478,7 +533,79 @@ Displays:
 
 ---
 
-## 15. Out of Scope
+## 14. Storage Drive Viewer
+
+### Purpose
+Display all attached storage devices (internal HDDs, external USB drives, SD cards, cloud-synced folders, network shares) in a real-time updating standalone page. Users can browse available drives, view capacity/usage, and quickly set a drive as the scan target (manual, no auto-start).
+
+### Components
+
+**Model: `DriveInfo`** (FileVault.Core.Models)
+- Properties: Id, DriveLetter, VolumeName, TotalBytes, UsedBytes, FreeBytes, FolderCount, FileCount, DriveType, SerialNumber, NetworkPath, CloudProvider, LastUpdated
+- Enum `DriveType`: Internal, USB, ExternalHDD, ExternalSSD, SDCard, CloudSync, Network, Unknown
+- Computed: PercentageUsed, IsRemovable, IsNetwork, IsCloud, DriveTypeLabel, DriveTypeIcon, ShowFileCounts
+
+**Service: `IUSBDriveDetector`** (FileVault.Core.Services)
+- `GetAllDrivesAsync()`: Enumerate and return all detected drives (async, cached)
+- `GetDriveInfoAsync(driveLetter)`: Fetch metadata for single drive
+- `CountDriveContentsAsync(driveLetter)`: Count files/folders recursively (slow; runs off-UI-thread)
+- `StartMonitoring()` / `StopMonitoring()`: Begin/end periodic polling for attach/remove events
+- Events: `DriveDetected`, `DriveRemoved`
+
+**Implementation: `DriveDetectorService`** 
+- Cross-platform polling (no WMI/Windows-only APIs)
+- 2-second poll interval
+- Thread-safe, CancellationToken-aware, IDisposable
+
+**ViewModel: `USBViewerViewModel`** (FileVault.Desktop.ViewModels)
+- Properties: `Drives` (ObservableCollection<DriveInfo>), StatusMessage, IsLoading, ShowNoDrivesMessage
+- Commands: `RefreshDrivesCommand` (async), `OpenDriveFolderCommand`, `ScanDriveCommand` (optional callback to populate MainWindow.FolderPath)
+- Methods: `InitializeAsync()`, `Dispose()`
+- Wires detector events to update collection
+- No auto-selection when drive is detected; manual user action required
+
+**UI: `USBDriveCard`** (reusable component)
+- Displays single drive: icon, letter, volume name, type label
+- Progress bar for capacity (0–100%)
+- Storage breakdown: Total, Used, Free (formatted via converter)
+- File/folder counts (conditional visibility)
+- Serial number (conditional visibility)
+- Action buttons: "Open Folder" (Windows Explorer), "Scan This Drive" (populate path only)
+
+**UI: `USBViewerPage`** (standalone page)
+- Header with title and refresh button
+- Loading indicator (while fetching drives)
+- "No drives detected" message (when empty)
+- 2-column responsive grid of drive cards
+- Footer with total drive count
+
+**Converters**
+- `BytesFormatterConverter`: bytes → human-readable (B, KB, MB, GB, TB)
+- `StringToVisibilityConverter`: non-empty string → Visible (for serial number, network path, etc.)
+
+### Behaviour
+1. **Initialization**: On page load, ViewModel calls DetectorService.GetAllDrivesAsync(), populates collection, starts monitoring
+2. **Real-Time Updates**: Every 2 seconds, polling compares current drive set with previous; fires DriveDetected/DriveRemoved events for changes
+3. **UI Thread Safety**: ObservableCollection handles UI binding; all events fire on UI thread
+4. **Manual Path Selection**: "Scan This Drive" button invokes callback (e.g., `mainViewModel.FolderPath = drivePath`) but does NOT start scan
+5. **Error Tolerance**: Inaccessible drives (permission denied, removed mid-enumeration) are silently skipped; operation continues
+
+### Integration
+- Register `IUSBDriveDetector → DriveDetectorService` in DI container
+- Host `USBViewerPage` in navigation (sidebar, tab, menu command, etc.)
+- Pass MainWindow scan-path callback to ViewModel constructor: `(drivePath) => mainViewModel.FolderPath = drivePath`
+- Call `viewModel.InitializeAsync()` after DataContext binding
+- Dispose ViewModel on page close
+
+### Not Included (v1)
+- Toast notifications (events are ready; UI hook pending)
+- WMI integration (polling is cross-platform ready)
+- Full cloud provider API (detection via path name only)
+- File/folder counting on first load (background async task, results on demand)
+
+---
+
+## 15. Non-Functional Requirements
 
 - Multi-window or tabbed interface
 - Network / UNC share scanning (local drives only in v1)

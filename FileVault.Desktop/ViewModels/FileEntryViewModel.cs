@@ -18,8 +18,25 @@ public class FileEntryViewModel : INotifyPropertyChanged
 
     public FileEntryViewModel(FileEntry model)
     {
-        Model = model;
+        Model = model ?? throw new ArgumentNullException(nameof(model));
     }
+
+    // Compatibility properties for existing XAML bindings
+    public FileEntry File => Model;
+
+    public string FilePath => Model.FullPath;
+
+    public string FileSizeFormatted =>
+        SizeBytes < 1024
+            ? $"{SizeBytes} B"
+            : SizeBytes < 1024L * 1024
+                ? $"{SizeBytes / 1024.0:F1} KB"
+                : SizeBytes < 1024L * 1024 * 1024
+                    ? $"{SizeBytes / (1024.0 * 1024):F1} MB"
+                    : $"{SizeBytes / (1024.0 * 1024 * 1024):F2} GB";
+
+    public string ModificationDateFormatted =>
+        LastModified.ToString("dd/MM/yyyy HH:mm");
 
     public string FileName => Model.FileName;
     public string FileType => Model.FileType;

@@ -40,7 +40,8 @@ public class MainWindowViewModelFilterTests
             _fileOpenServiceMock.Object,
             _analysisServiceMock.Object,
             _filterServiceMock.Object,
-            new Mock<IDiskTypeDetector>().Object
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object
         );
     }
 

@@ -39,7 +39,8 @@ public class MainWindowViewModelDuplicateTests
             _fileOpenService.Object,
             _fileAnalysisService.Object,
             _filterService.Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     /// <summary>

@@ -57,7 +57,8 @@ public class MainWindowViewModelPipelineTests : IAsyncLifetime
             new Mock<IFileOpenService>().Object,
             new Mock<IFileAnalysisService>().Object,
             new Mock<IFilterService>().Object,
-            new Mock<IDiskTypeDetector>().Object);
+            new Mock<IDiskTypeDetector>().Object,
+            new Mock<IBatchCopyService>().Object);
     }
 
     /// <summary>

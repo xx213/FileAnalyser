@@ -3,7 +3,7 @@
 **Version:** 1.3  
 **Branch:** develop  
 **Last updated:** 2026  
-**Total tests:** 573  
+**Total tests:** 693 (all passing)  
 **Framework:** xUnit 3 · .NET 10
 
 This document is the single source of truth for all test methods in the `FileVault.Tests` project.
@@ -648,7 +648,21 @@ Each entry maps a test method to its test file, layer, and the SPEC.md section i
 | `StatusColor_IsLightBlue_WhenMarkedDuplicate` | §6 DataGrid |
 | `StatusColor_IsRed_WhenDuplicate` | §6 DataGrid |
 
-### 4.10 `FileScannerCloudDetectionTests.cs`
+### 4.10 `USBViewerViewModelTests.cs` (new)
+> Layer: UI unit · Spec: §14
+
+| Method | Spec ref |
+|--------|----------|
+| `Initialize_Loads_AllDrives_And_StartsMonitoring` | §14 Initialization |
+| `RefreshDrives_Updates_ObservableCollection` | §14 Real-Time Updates |
+| `DriveDetected_Event_Adds_ToCollection` | §14 Real-Time Updates |
+| `DriveRemoved_Event_Removes_FromCollection` | §14 Real-Time Updates |
+| `OpenFolder_Command_CallsFileService` | §14 UI: USBDriveCard |
+| `ScanDrive_Command_Invokes_Callback` | §14 UI: USBDriveCard |
+| `ShowNoDrivesMessage_Visible_WhenEmpty` | §14 UI: USBViewerPage |
+| `Dispose_Stops_Monitoring` | §14 Integration |
+
+### 4.11 `FileScannerCloudDetectionTests.cs`
 > Layer: Unit · Spec: §4.6, §3 FileEntry
 
 | Method | Spec ref |
@@ -839,11 +853,105 @@ Each entry maps a test method to its test file, layer, and the SPEC.md section i
 
 ---
 
+## 6. UI Navigation & Resources (NEW)
+
+### 6.1 `UI/Navigation/AppViewModelNavigationTests.cs`
+> Layer: UI / ViewModel · Spec: §2, §5
+
+| Method | Spec ref |
+|--------|----------|
+| `constructor_initializes_navigation_commands` | §5 UI Workflow |
+| `constructor_starts_on_home_page` | §5 UI Workflow |
+| `navigate_to_home_command_sets_home_page` | §5 UI Workflow |
+| `navigate_to_scanner_command_sets_scanner_page` | §5 UI Workflow |
+| `navigate_to_storage_command_sets_storage_page` | §5 UI Workflow |
+| `navigating_pages_raises_property_changed` | §5 UI Workflow |
+| `current_page_title_matches_page_type` | §5 UI Workflow |
+| `repeated_navigation_to_same_page_works` | §5 UI Workflow |
+| `commands_can_execute` | §5 UI Workflow |
+
+### 6.2 `UI/Navigation/PageDataContextTests.cs`
+> Layer: UI / DataContext · Spec: §5
+
+| Method | Spec ref |
+|--------|----------|
+| `scanner_page_can_accept_main_window_view_model_datacontext` | §5 UI Workflow |
+| `storage_page_can_accept_usb_viewer_view_model_datacontext` | §5 UI Workflow |
+| `home_page_datacontext_can_be_set` | §5 UI Workflow |
+| `scanner_page_initializes_with_no_datacontext` | §5 UI Workflow |
+
+### 6.3 `UI/Pages/PageConstructionTests.cs`
+> Layer: UI / XAML · Spec: §5
+
+| Method | Spec ref |
+|--------|----------|
+| `home_page_constructs_without_error` | §5 UI Workflow |
+| `scanner_page_constructs_without_xaml_error` | §5 UI Workflow |
+| `storage_page_constructs_without_error` | §5 UI Workflow |
+| `home_page_has_name` | §5 UI Workflow |
+| `scanner_page_has_name` | §5 UI Workflow |
+| `storage_page_has_name` | §5 UI Workflow |
+| `all_pages_are_user_controls` (theory) | §5 UI Workflow |
+
+### 6.4 `UI/Resources/ResourceLoadingTests.cs`
+> Layer: UI / Resources · Spec: §5, §13
+
+| Method | Spec ref |
+|--------|----------|
+| `shared_styles_are_available_in_app_resources` | §5 UI Workflow, §13 Configuration |
+| `converters_are_available_in_app_resources` | §5 UI Workflow, §13 Configuration |
+| `modern_button_style_has_expected_properties` | §5 UI Workflow |
+| `card_style_targets_border` | §5 UI Workflow |
+| `modern_textbox_style_targets_textbox` | §5 UI Workflow |
+| `button_styles_inherit_from_modern_button_style` | §5 UI Workflow |
+
+### 6.5 `UI/Application/ApplicationStartupTests.cs`
+> Layer: UI / Application · Spec: §2, §5
+
+| Method | Spec ref |
+|--------|----------|
+| `application_creates_service_provider` | §2 Solution Structure |
+| `main_window_constructs_successfully` | §5 UI Workflow |
+| `main_window_has_navbar_grid` | §5 UI Workflow |
+| `main_window_resources_include_nav_button_style` | §5 UI Workflow |
+| `application_resources_globally_available` | §5 UI Workflow, §13 Configuration |
+
+### 6.6 `UI/Converters/ConverterTests.cs`
+> Layer: UI / Converters · Spec: §5
+
+| Method | Spec ref |
+|--------|----------|
+| `bool_to_visibility_converter_implements_ivalue_converter` | §5 UI Workflow |
+| `inverse_bool_to_visibility_converter_implements_ivalue_converter` | §5 UI Workflow |
+| `bool_to_visibility_converter_has_convert_method` | §5 UI Workflow |
+| `bool_to_visibility_converter_has_convert_back_method` | §5 UI Workflow |
+| `inverse_converter_has_convert_method` | §5 UI Workflow |
+| `inverse_converter_has_convert_back_method` | §5 UI Workflow |
+| `converters_exist_in_correct_namespace` | §5 UI Workflow |
+| `converters_are_public` | §5 UI Workflow |
+
+### 6.7 `UI/Binding/USBDriveCardBindingTests.cs`
+> Layer: UI / XAML Binding · Spec: §5, §14
+
+| Method | Spec ref |
+|--------|----------|
+| `percentage_used_is_read_only_computed_property` | §5 UI Workflow, §14 Storage Drive |
+| `percentage_used_handles_zero_total_bytes` | §5 UI Workflow |
+| `percentage_used_calculation_is_correct` (theory) | §14 Storage Drive |
+| `drive_info_PercentageUsed_property_exists_and_is_readable` | §5 UI Workflow |
+| `progress_bar_binding_should_use_one_way_mode` | §5 UI Workflow, §14 Storage Drive |
+| `show_file_counts_is_computed_property` | §5 UI Workflow |
+| `show_file_counts_true_when_folder_count_present` | §5 UI Workflow |
+
+---
+
 ## 5. Summary by Spec Section
+
+**Updated to include NEW UI Navigation & Resources tests.**
 
 | SPEC.md Section | Test files that cover it |
 |-----------------|--------------------------|
-| §2 Solution Structure | `MainWindowViewModelTests` (constructor / RelayCommand) |
+| §2 Solution Structure | `MainWindowViewModelTests` (constructor / RelayCommand) · **NEW** `AppViewModelNavigationTests` (navbar commands) |
 | §3 Data Model | `FileEntryRepositoryTests`, `ScanJobRepositoryTests`, `P3MiscTests`, `RealTimeFileScanIntegrationTests`, `EndToEndTests` |
 | §4.1 FileScanner | `FileScannerOptionsTests`, `ScanProgressTests`, `FileScanner_ParallelScanTests`, `P3MiscTests`, `RealTimeFileScanIntegrationTests` |
 | §4.2 DuplicateDetectionService | `DuplicateDetectionServiceTests`, `DuplicateDetectionOptionsTests`, `DuplicateDetectionLargeScaleTests` |
@@ -851,8 +959,8 @@ Each entry maps a test method to its test file, layer, and the SPEC.md section i
 | §4.4 ExportService | `ExportServiceTests`, `ExportServiceCloudTests`, `ExportServiceRetryTests`, `ExportAndFilterP2Tests` |
 | §4.5 FileAnalysisService | `FileAnalysisServiceTests`, `MainWindowViewModelStatisticsTests` |
 | §4.6 LocalCloudFileService | `LocalCloudFileServiceTests`, `FileScannerCloudDetectionTests`, `ExportServiceCloudTests` |
-| §5 UI Workflow | `MainWindowViewModelTests`, `MainWindowViewModelP2Tests`, `ConverterTests` |
-| §6 Scanning | `MainWindowViewModelTests`, `MainWindowViewModelP1Tests`, `MainWindowViewModelPipelineTests`, `RealTimeFileScanIntegrationTests`, `EndToEndTests`, `MainWindowViewModelIntegrationTests` |
+| §5 UI Workflow | `MainWindowViewModelTests`, `MainWindowViewModelP2Tests`, `ConverterTests`, `USBViewerViewModelTests` · **NEW** `AppViewModelNavigationTests`, `PageConstructionTests`, `ResourceLoadingTests`, `ApplicationStartupTests`, `USBDriveCardBindingTests` |
+| §6 Scanning | `MainWindowViewModelTests`, `MainWindowViewModelP1Tests`, `MainWindowViewModelPipelineTests`, `RealTimeFileScanIntegrationTests`, `EndToEndTests`, `MainWindowViewModelIntegrationTests`, `USBViewerViewModelTests` |
 | §7 Filtering | `FilterServiceTests`, `MainWindowViewModelFilterTests`, `ExportAndFilterP2Tests`, `EndToEndTests` |
 | §8 Duplicate Detection | `MainWindowViewModelDuplicateTests`, `DuplicateDetectionServiceTests`, `DuplicateGroupsDisplayIntegrationTests`, `EndToEndTests`, `MainWindowViewModelTests` |
 | §9 Export | `ExportServiceTests`, `MainWindowViewModelExportCommandTests`, `ExportAndFilterP2Tests` (incl. `CopyAllFilesToFolder` — §9) |
@@ -860,6 +968,8 @@ Each entry maps a test method to its test file, layer, and the SPEC.md section i
 | §11 Operation Monitor | `MainWindowViewModelTests` (`OperationProgressText_InitializesWithIdleDefaults`) |
 | §12 Error Handling | `FileScannerOptionsTests`, `ExportServiceTests`, `ExportServiceRetryTests`, `DuplicateDetectionServiceTests`, `FilterServiceTests`, `MainWindowViewModelTests` |
 | §13 Configuration Defaults | `FileScannerOptionsTests`, `DuplicateDetectionOptionsTests`, `ExportServiceRetryTests`, `P3MiscTests` |
+| §14 Storage Drive Viewer | `USBViewerViewModelTests` · **NEW** `ApplicationStartupTests`, `PageDataContextTests`, `USBDriveCardBindingTests` |
+| § UI Resources & Navigation | **NEW** `ResourceLoadingTests`, `ConverterTests`, `PageConstructionTests`, `PageDataContextTests`, `AppViewModelNavigationTests`, `USBDriveCardBindingTests` |
 | §14 Non-Functional | `ScanProgressTests`, `FileScanner_ParallelScanTests`, `DuplicateDetectionLargeScaleTests`, `FileAnalysisServiceTests`, `MainWindowViewModelTests` |
 
 ---
