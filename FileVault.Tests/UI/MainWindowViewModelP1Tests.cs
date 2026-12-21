@@ -3,7 +3,6 @@ using FileVault.Core.Services;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Moq;
-using System.Windows.Input;
 
 namespace FileVault.Tests.UI;
 

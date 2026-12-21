@@ -1,7 +1,3 @@
-using FileVault.Core.Models;
-using FileVault.Tests.UI.Binding;
-using Xunit;
-
 namespace FileVault.Tests.UI.Binding
 {
     /// <summary>

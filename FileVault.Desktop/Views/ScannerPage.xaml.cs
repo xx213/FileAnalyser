@@ -1,5 +1,5 @@
-using System.Windows.Controls;
 using FileVault.Desktop.ViewModels;
+using System.Windows.Controls;
 
 namespace FileVault.Desktop.Views
 {

@@ -1,9 +1,8 @@
-using System.Collections.Generic;
+using FileVault.Desktop.Views;
+using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
-using FileVault.Desktop.Views;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace FileVault.Desktop.ViewModels
 {

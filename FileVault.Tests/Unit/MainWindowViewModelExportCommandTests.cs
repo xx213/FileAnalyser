@@ -870,10 +870,10 @@ public class MainWindowViewModelExportCommandTests
     // Helper — picks the right command by short name
     private static System.Windows.Input.ICommand Pick(TestableViewModel vm, string which) => which switch
     {
-        "csv"  => vm.ExportCsvCommand,
+        "csv" => vm.ExportCsvCommand,
         "json" => vm.ExportJsonCommand,
         "copy" => vm.CopyAllFilesToFolderCommand,
-        _      => throw new ArgumentOutOfRangeException(nameof(which))
+        _ => throw new ArgumentOutOfRangeException(nameof(which))
     };
 
     // ── BuildExportFileName / slug naming ─────────────────────────────────────

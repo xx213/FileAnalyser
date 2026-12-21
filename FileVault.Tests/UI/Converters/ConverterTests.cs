@@ -1,5 +1,4 @@
 using FileVault.Desktop.Converters;
-using Xunit;
 
 namespace FileVault.Tests.UI.Converters
 {

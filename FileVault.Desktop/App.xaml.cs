@@ -4,7 +4,6 @@ using FileVault.Data.Context;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using System.Windows;
 
 namespace FileVault.Desktop;
@@ -36,20 +35,20 @@ public partial class App : Application
             // Ensure the SQLite database exists (creates it on first run)
             using (IServiceScope scope = _serviceProvider.CreateScope())
             {
-            FileVaultContext db = scope.ServiceProvider.GetRequiredService<FileVaultContext>();
-            _ = db.Database.EnsureCreated();
-        }
+                FileVaultContext db = scope.ServiceProvider.GetRequiredService<FileVaultContext>();
+                _ = db.Database.EnsureCreated();
+            }
 
-        // Create and show the main window with AppViewModel
-        MainWindow mainWindow = new();
-        mainWindow.DataContext = new AppViewModel();
-        mainWindow.Show();
+            // Create and show the main window with AppViewModel
+            MainWindow mainWindow = new();
+            mainWindow.DataContext = new AppViewModel();
+            mainWindow.Show();
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Failed to start application:\n\n{ex.Message}\n\n{ex.StackTrace}", 
-                "Startup Error", 
-                MessageBoxButton.OK, 
+            MessageBox.Show($"Failed to start application:\n\n{ex.Message}\n\n{ex.StackTrace}",
+                "Startup Error",
+                MessageBoxButton.OK,
                 MessageBoxImage.Error);
             this.Shutdown(1);
         }

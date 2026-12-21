@@ -336,7 +336,7 @@ public class MainWindowViewModelDuplicateTests
                     ProcessedGroups = 1,
                     CurrentGroupSizeBytes = 100,
                     CurrentGroupFileCount = 2,
-                CurrentGroupProcessedFiles = 2,
+                    CurrentGroupProcessedFiles = 2,
                     Phase = "quick-hash"
                 });
                 await Task.CompletedTask;

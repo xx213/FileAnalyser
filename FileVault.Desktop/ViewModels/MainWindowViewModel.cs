@@ -1,4 +1,4 @@
-using FileVault.Core.Scanning;
+﻿using FileVault.Core.Scanning;
 using FileVault.Core.Services;
 using FileVault.Data.Models;
 using FileVault.Data.Repositories;
@@ -9,6 +9,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace FileVault.Desktop.ViewModels;
 
@@ -68,7 +69,96 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private bool _canUndo;
     private bool _canRedo;
     private bool _hasDuplicateAnalysisRun;
+    private DateTime? _batchCopyStartedUtc;
+    private TimeSpan _batchCopyElapsed = TimeSpan.Zero;
+    public string BatchCopyElapsedFormatted => _batchCopyElapsed.ToString(@"hh\:mm\:ss");
+    public bool HasBatchCopyStarted => _batchCopyStartedUtc.HasValue;
+    private void UpdateBatchCopyElapsed()
+    {
+        if (!_batchCopyStartedUtc.HasValue) return;
+        _batchCopyElapsed = DateTime.UtcNow - _batchCopyStartedUtc.Value;
+        OnPropertyChanged(nameof(BatchCopyElapsedFormatted));
+    }
+    private DispatcherTimer? _batchDiskTimer;
+    private long? _batchSourceFreeAtStart;
+    private long? _batchTargetFreeAtStart;
+    private string _batchCopySourceDriveMonitor = "C: waiting for batch copy";
+    private string _batchCopyTargetDriveMonitor = "Target: waiting for batch copy";
+
+    public string BatchCopySourceDriveMonitor
+    {
+        get => _batchCopySourceDriveMonitor;
+        private set { if (_batchCopySourceDriveMonitor != value) { _batchCopySourceDriveMonitor = value; OnPropertyChanged(nameof(BatchCopySourceDriveMonitor)); } }
+    }
+    public string BatchCopyTargetDriveMonitor
+    {
+        get => _batchCopyTargetDriveMonitor;
+        private set { if (_batchCopyTargetDriveMonitor != value) { _batchCopyTargetDriveMonitor = value; OnPropertyChanged(nameof(BatchCopyTargetDriveMonitor)); } }
+    }
+
+    private static string DiskSize(long bytes) => $"{bytes / (1024.0 * 1024 * 1024):N2} GB";
+    private static string DiskDelta(long startFree, long currentFree)
+    {
+        long usedChange = startFree - currentFree;
+        return $"{(usedChange >= 0 ? "+" : "")}{usedChange / (1024.0 * 1024 * 1024):N3} GB used since start";
+    }
+    private static long? ReadDriveFree(string path)
+    {
+        try
+        {
+            string root = Path.GetPathRoot(Path.GetFullPath(path)) ?? string.Empty;
+            // DriveInfo does not reliably report capacity for UNC shares.
+            if (root.StartsWith(@"\\", StringComparison.Ordinal)) return null;
+            DriveInfo drive = new(root);
+            return drive.IsReady ? drive.AvailableFreeSpace : null;
+        }
+        catch { return null; }
+    }
+    private void UpdateBatchDiskMonitors()
+    {
+        string systemDrive = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
+        long? cFree = ReadDriveFree(systemDrive);
+        BatchCopySourceDriveMonitor = cFree.HasValue
+            ? $"System drive {systemDrive} | Free: {DiskSize(cFree.Value)} | " +
+              (_batchSourceFreeAtStart.HasValue ? DiskDelta(_batchSourceFreeAtStart.Value, cFree.Value) : "baseline unavailable")
+            : $"System drive {systemDrive}: space unavailable";
+
+        string target = BatchCopyDestinationFolder;
+        long? targetFree = string.IsNullOrWhiteSpace(target) ? null : ReadDriveFree(target);
+        BatchCopyTargetDriveMonitor = targetFree.HasValue
+            ? $"Target {Path.GetPathRoot(Path.GetFullPath(target))} | Free: {DiskSize(targetFree.Value)} | " +
+              (_batchTargetFreeAtStart.HasValue ? DiskDelta(_batchTargetFreeAtStart.Value, targetFree.Value) : "baseline unavailable")
+            : "Target: capacity unavailable (network share or inaccessible drive)";
+    }
+    private void StartBatchDiskMonitors()
+    {
+        StopBatchDiskMonitors();
+        string systemDrive = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
+        _batchSourceFreeAtStart = ReadDriveFree(systemDrive);
+        _batchTargetFreeAtStart = ReadDriveFree(BatchCopyDestinationFolder);
+        UpdateBatchDiskMonitors();
+        _batchDiskTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(2)
+        };
+        _batchDiskTimer.Tick += BatchDiskTimerTick;
+        _batchDiskTimer.Start();
+    }
+    private void BatchDiskTimerTick(object? sender, EventArgs e)
+    {
+        UpdateBatchDiskMonitors();
+        UpdateBatchCopyElapsed();
+    }
+    private void StopBatchDiskMonitors()
+    {
+        if (_batchDiskTimer == null) return;
+        _batchDiskTimer.Stop();
+        _batchDiskTimer.Tick -= BatchDiskTimerTick;
+        _batchDiskTimer = null;
+        UpdateBatchDiskMonitors();
+    }
     private string _batchCopyDestinationFolder = string.Empty;
+    private CancellationTokenSource? _batchCopyCancellationTokenSource;
     private bool _isBatchCopying = false;
     private double _batchCopyProgress = 0;
     private string _batchCopyStatusMessage = string.Empty;
@@ -90,6 +180,17 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private long _currentDuplicateGroupFileCount;
     private long _currentDuplicateGroupProcessedFiles;
     private string _scanErrorText = string.Empty;
+    private string _scanCompletenessReport = "Run a scan to see completeness diagnostics.";
+    public string ScanCompletenessReport
+    {
+        get => _scanCompletenessReport;
+        private set
+        {
+            if (_scanCompletenessReport == value) return;
+            _scanCompletenessReport = value;
+            OnPropertyChanged(nameof(ScanCompletenessReport));
+        }
+    }
 
     /// <summary>Gets or sets the selected folder path for scanning.</summary>
     public string FolderPath
@@ -249,11 +350,11 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// </summary>
     public string DetectedDriveTypeLabel => _detectedDriveType switch
     {
-        DriveStorageType.HDD     => "💿  HDD — sequential I/O optimisation active",
-        DriveStorageType.SSD     => "⚡  SATA SSD — parallel I/O optimisation active",
-        DriveStorageType.NVMe    => "🚀  NVMe — maximum parallel I/O active",
+        DriveStorageType.HDD => "💿  HDD — sequential I/O optimisation active",
+        DriveStorageType.SSD => "⚡  SATA SSD — parallel I/O optimisation active",
+        DriveStorageType.NVMe => "🚀  NVMe — maximum parallel I/O active",
         DriveStorageType.Network => "🌐  Network drive — moderate parallelism active",
-        _                        => "❓  Drive type unknown — HDD-safe defaults active"
+        _ => "❓  Drive type unknown — HDD-safe defaults active"
     };
 
     /// <summary>
@@ -567,6 +668,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 ((RelayCommand)ExportCsvCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)ExportJsonCommand).RaiseCanExecuteChanged();
                 ((RelayCommand)CopyAllFilesToFolderCommand).RaiseCanExecuteChanged();
+                ((RelayCommand)BatchCopyCommand).RaiseCanExecuteChanged();
             }
         }
     }
@@ -1225,6 +1327,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             ((RelayCommand)ExportCsvCommand).RaiseCanExecuteChanged();
             ((RelayCommand)ExportJsonCommand).RaiseCanExecuteChanged();
             ((RelayCommand)CopyAllFilesToFolderCommand).RaiseCanExecuteChanged();
+            ((RelayCommand)BatchCopyCommand).RaiseCanExecuteChanged();
         };
 
         _duplicateGroups.CollectionChanged += (_, _) =>
@@ -1598,66 +1701,82 @@ public class MainWindowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Determines if the BatchCopyCommand can execute.
     /// </summary>
-    private bool CanBatchCopy() => !string.IsNullOrWhiteSpace(BatchCopyDestinationFolder) && !IsBatchCopying && FileResults.Count > 0;
+    private bool CanBatchCopy() => !string.IsNullOrWhiteSpace(BatchCopyDestinationFolder) && Directory.Exists(BatchCopyDestinationFolder) && !IsBatchCopying && !IsScanning && FileResults.Count > 0;
 
     /// <summary>
     /// Starts a batch copy operation to the destination folder.
     /// </summary>
     private async Task BatchCopyAsync()
     {
-        if (string.IsNullOrWhiteSpace(BatchCopyDestinationFolder) || !Directory.Exists(BatchCopyDestinationFolder))
+        if (!CanBatchCopy()) return;
+        string source = Path.GetFullPath(FolderPath);
+        string destination = Path.GetFullPath(BatchCopyDestinationFolder);
+        string prefix = Path.TrimEndingDirectorySeparator(source) + Path.DirectorySeparatorChar;
+        if (string.Equals(Path.TrimEndingDirectorySeparator(source), Path.TrimEndingDirectorySeparator(destination), StringComparison.OrdinalIgnoreCase)
+            || destination.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
-            BatchCopyErrorText = "Invalid batch copy destination folder. Please select a valid folder.";
-            StatusMessage = "Batch copy failed: invalid destination folder";
+            BatchCopyErrorText = "Destination cannot be the source or a subfolder of it.";
             return;
         }
-
-        if (FileResults.Count == 0)
-        {
-            BatchCopyErrorText = "No files to copy. Please scan a folder first.";
-            StatusMessage = "No files to copy";
-            return;
-        }
-
+        List<FileEntry> files = FileResults.Select(f => f.Model).ToList();
+        _batchCopyCancellationTokenSource = new CancellationTokenSource();
+        CancellationToken token = _batchCopyCancellationTokenSource.Token;
+        _batchCopyStartedUtc = DateTime.UtcNow;
+        _batchCopyElapsed = TimeSpan.Zero;
+        OnPropertyChanged(nameof(HasBatchCopyStarted));
+        OnPropertyChanged(nameof(BatchCopyElapsedFormatted));
+        IsBatchCopying = true;
+        StartBatchDiskMonitors();
+        BatchCopyErrorText = string.Empty;
+        BatchCopyProgress = 0;
+        BatchCopyCompletedFiles = 0;
+        BatchCopyFailedFiles = 0;
+        BatchCopyTotalFiles = files.Where(f => !string.IsNullOrWhiteSpace(f.FullPath))
+            .Select(f => f.FullPath).Distinct(StringComparer.OrdinalIgnoreCase).LongCount();
+        BatchCopyStatusMessage = "Copying files...";
         try
         {
-            IsBatchCopying = true;
-            BatchCopyErrorText = string.Empty;
-            BatchCopyProgress = 0;
-            BatchCopyStatusMessage = "Starting batch copy...";
-            BatchCopyCompletedFiles = 0;
-            BatchCopyTotalFiles = FileResults.Count;
-            BatchCopyFailedFiles = 0;
-            StatusMessage = "Starting batch copy...";
-
-            // For now, just show a placeholder message
-            // Real implementation would copy files here
-            await Task.Delay(100);
-
+            Progress<ExportProgressInfo> progress = new(info =>
+            {
+                if (!IsBatchCopying) return;
+                BatchCopyProgress = info.Percentage;
+                BatchCopyCompletedFiles = info.ProcessedFiles;
+                BatchCopyStatusMessage = $"Processed {info.ProcessedFiles:N0} of {info.TotalFiles:N0} files";
+            });
+            Progress<string> current = new(path => CurrentExportingFileName = path);
+            await _exportService.CopyAllFilesToFolderAsync(files, source, destination, progress, current, token);
             BatchCopyProgress = 100;
-            BatchCopyStatusMessage = $"Batch copy completed to {BatchCopyDestinationFolder}";
-            StatusMessage = $"Batch copy completed to {BatchCopyDestinationFolder}";
+            BatchCopyStatusMessage = "Batch copy finished.";
+            StatusMessage = $"Batch copy finished to {destination}";
+        }
+        catch (OperationCanceledException)
+        {
+            BatchCopyStatusMessage = "Batch copy cancelled";
+            StatusMessage = "Batch copy cancelled";
         }
         catch (Exception ex)
         {
-            BatchCopyErrorText = $"Batch copy failed: {ex.Message}";
+            BatchCopyErrorText = ex.ToString();
+            BatchCopyStatusMessage = "Batch copy failed";
             StatusMessage = $"Batch copy failed: {ex.Message}";
         }
         finally
         {
+            UpdateBatchCopyElapsed();
+            StopBatchDiskMonitors();
             IsBatchCopying = false;
+            CurrentExportingFileName = string.Empty;
+            _batchCopyCancellationTokenSource?.Dispose();
+            _batchCopyCancellationTokenSource = null;
         }
     }
 
-    /// <summary>
-    /// Cancels the current batch copy operation.
-    /// </summary>
     private void CancelBatchCopy()
     {
-        IsBatchCopying = false;
-        StatusMessage = "Batch copy cancelled";
+        if (!IsBatchCopying) return;
+        BatchCopyStatusMessage = "Cancelling batch copy...";
+        _batchCopyCancellationTokenSource?.Cancel();
     }
-
     /// <summary>
     /// Shows a confirmation dialog before deleting duplicates. Virtual to allow override in tests.
     /// </summary>
@@ -1704,6 +1823,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         ScanProgress = 0;
         HasDuplicateAnalysisRun = false;
         ScanErrorText = string.Empty;
+        ScanCompletenessReport = "Scanning...";
         lock (_pendingScanFileResultsLock)
         {
             _pendingScanFileResults.Clear();
@@ -1769,6 +1889,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
                 _scanCancellationTokenSource.Token);
 
             System.Diagnostics.Debug.WriteLine($"[SCAN] Scanner returned {files.Count} files");
+            ScanCompletenessReport = _fileScanner is FileScanner audited
+                ? audited.LastScanAuditReport
+                : "The injected scanner does not expose FileScanner diagnostics.";
 
             // Ensure every file is in FileResults (progress fires every 50 files;
             // files found between the last batch and end of scan need to be added)
@@ -1900,6 +2023,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
         }
         finally
         {
+            if (_fileScanner is FileScanner auditedScanner)
+                ScanCompletenessReport = auditedScanner.LastScanAuditReport;
             FlushPendingScanResults(force: true);
             IsScanning = false;
             _scanCancellationTokenSource?.Dispose();

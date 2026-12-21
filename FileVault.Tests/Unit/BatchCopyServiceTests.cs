@@ -1,11 +1,6 @@
 using FileVault.Core.Services;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using Moq;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Threading;
 
 namespace FileVault.Tests.Unit
 {
@@ -196,7 +191,8 @@ namespace FileVault.Tests.Unit
         {
             // Arrange
             var sourceFiles = Enumerable.Range(1, 5)
-                .Select(i => {
+                .Select(i =>
+                {
                     var path = Path.Combine(_testSourceDir, $"file{i}.txt");
                     File.WriteAllText(path, $"content{i}");
                     return path;

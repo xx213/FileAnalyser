@@ -117,8 +117,8 @@ public class USBViewerViewModel : INotifyPropertyChanged, IDisposable
             // Start monitoring for changes
             _driveDetector.StartMonitoring();
 
-            StatusMessage = Drives.Count == 0 
-                ? "No drives detected" 
+            StatusMessage = Drives.Count == 0
+                ? "No drives detected"
                 : $"Found {Drives.Count} drive(s)";
         }
         catch (Exception ex)

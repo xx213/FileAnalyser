@@ -1,5 +1,4 @@
 using FileVault.Desktop.ViewModels;
-using Xunit;
 
 namespace FileVault.Tests.UI.Navigation
 {

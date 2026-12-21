@@ -1,7 +1,6 @@
-using System.Collections.Concurrent;
-using System.IO;
 using FileVault.Data.Models;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace FileVault.Core.Services;
 

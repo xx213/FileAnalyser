@@ -1,4 +1,4 @@
-using FileVault.Data.Models;
+﻿using FileVault.Data.Models;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 
@@ -58,6 +58,69 @@ public class FileScanner : IFileScanner
 {
     private readonly ILogger<FileScanner>? _logger;
     private volatile bool _isCancelled = false;
+    // FILEVAULT_SCAN_AUDIT_V4: metadata-only scan diagnostics.
+    private long _auditFoldersEncountered;
+    private long _auditFoldersEntered;
+    private long _auditFoldersSkippedLinks;
+    private long _auditFoldersExcluded;
+    private long _auditFoldersAccessDenied;
+    private long _auditFoldersIoErrors;
+    private long _auditFilesFiltered;
+    private long _auditHiddenFiltered;
+    private long _auditReadOnlyFiltered;
+    private long _auditFilesAccessDenied;
+    private long _auditFilesIoErrors;
+    private long _auditCloudOnly;
+    private long _auditCloudLocal;
+    private readonly List<string> _auditWarnings = new();
+    private const int AuditWarningLimit = 100;
+
+    public string LastScanAuditReport { get; private set; } = "No scan audit available.";
+    private void AuditWarning(string kind, string path)
+    {
+        if (_auditWarnings.Count < AuditWarningLimit)
+            _auditWarnings.Add($"{kind}: {path}");
+    }
+    private void ResetScanAudit()
+    {
+        _auditFoldersEncountered = 1; // selected root
+        _auditFoldersEntered = 0;
+        _auditFoldersSkippedLinks = 0;
+        _auditFoldersExcluded = 0;
+        _auditFoldersAccessDenied = 0;
+        _auditFoldersIoErrors = 0;
+        _auditFilesFiltered = 0;
+        _auditHiddenFiltered = 0;
+        _auditReadOnlyFiltered = 0;
+        _auditFilesAccessDenied = 0;
+        _auditFilesIoErrors = 0;
+        _auditCloudOnly = 0;
+        _auditCloudLocal = 0;
+        _auditWarnings.Clear();
+        LastScanAuditReport = "Scanning...";
+    }
+    private void FinishScanAudit(int filesFound)
+    {
+        LastScanAuditReport =
+            $"Files identified: {filesFound:N0}\n" +
+            $"Folders encountered (including root): {_auditFoldersEncountered:N0}\n" +
+            $"Folders entered: {_auditFoldersEntered:N0}\n" +
+            $"Folders skipped (links): {_auditFoldersSkippedLinks:N0}\n" +
+            $"Folders excluded by name: {_auditFoldersExcluded:N0}\n" +
+            $"Folders inaccessible: {_auditFoldersAccessDenied:N0}\n" +
+            $"Folder I/O errors: {_auditFoldersIoErrors:N0}\n" +
+            $"Files filtered: {_auditFilesFiltered:N0} (hidden: {_auditHiddenFiltered:N0}, read-only: {_auditReadOnlyFiltered:N0})\n" +
+            $"File access errors: {_auditFilesAccessDenied:N0}; file I/O errors: {_auditFilesIoErrors:N0}\n" +
+            $"Cloud-only files: {_auditCloudOnly:N0}; cloud locally available: {_auditCloudLocal:N0}\n" +
+            "Note: files inside inaccessible or skipped folders cannot be counted. Explorer totals may also differ.\n" +
+            (_auditWarnings.Count > 0 ? "\nFirst warnings (up to 100):\n" + string.Join("\n", _auditWarnings) : "No scan warnings recorded.");
+    }
+    private void AuditFilteredFile(FileInfo info, FileScannerOptions options)
+    {
+        _auditFilesFiltered++;
+        if (options.SkipHiddenFiles && (info.Attributes & FileAttributes.Hidden) != 0) _auditHiddenFiltered++;
+        if (options.SkipReadOnlyFiles && (info.Attributes & FileAttributes.ReadOnly) != 0) _auditReadOnlyFiltered++;
+    }
 
     /// <summary>
     /// Initializes a new instance of the FileScanner class.
@@ -89,6 +152,7 @@ public class FileScanner : IFileScanner
 
         options ??= new FileScannerOptions();
         _isCancelled = false;
+        ResetScanAudit();
 
         List<FileEntry> results = [];
         ScanProgress scanProgress = new()
@@ -109,11 +173,13 @@ public class FileScanner : IFileScanner
 
             _logger?.LogInformation($"Scan completed: {results.Count} files found in {scanProgress.Elapsed.TotalSeconds:F2}s");
 
+            FinishScanAudit(results.Count);
             return results;
         }
         catch (OperationCanceledException)
         {
             _logger?.LogWarning("Scan cancelled by user");
+            FinishScanAudit(results.Count);
             scanProgress.ErrorMessage = "Scan was cancelled";
             progress?.Report(scanProgress);
             throw;
@@ -121,6 +187,7 @@ public class FileScanner : IFileScanner
         catch (UnauthorizedAccessException ex)
         {
             _logger?.LogWarning($"Access denied during scan: {ex.Message}");
+            FinishScanAudit(results.Count);
             scanProgress.ErrorMessage = $"Access denied: {ex.Message}";
             progress?.Report(scanProgress);
             throw;
@@ -128,6 +195,7 @@ public class FileScanner : IFileScanner
         catch (Exception ex)
         {
             _logger?.LogError($"Error during scan: {ex.Message}", ex);
+            FinishScanAudit(results.Count);
             scanProgress.ErrorMessage = $"Scan failed: {ex.Message}";
             progress?.Report(scanProgress);
             throw;
@@ -222,6 +290,7 @@ public class FileScanner : IFileScanner
             throw new OperationCanceledException();
         }
 
+        _auditFoldersEntered++;
         // Check depth limit
         if (options.MaxDepth > 0 && depth >= options.MaxDepth)
         {
@@ -237,11 +306,15 @@ public class FileScanner : IFileScanner
         catch (OperationCanceledException) { throw; }
         catch (UnauthorizedAccessException ex)
         {
+            _auditFoldersAccessDenied++;
+            AuditWarning("Cannot list files", directoryPath);
             _logger?.LogWarning($"Access denied listing files in {directoryPath}: {ex.Message}");
             scanProgress.Errors.Add(directoryPath);
         }
         catch (IOException ex)
         {
+            _auditFoldersIoErrors++;
+            AuditWarning("File listing I/O", directoryPath);
             _logger?.LogWarning($"IO error listing files in {directoryPath}: {ex.Message}");
             scanProgress.Errors.Add(directoryPath);
         }
@@ -259,6 +332,7 @@ public class FileScanner : IFileScanner
 
                 if (!ShouldIncludeFile(fileInfo, options))
                 {
+                    AuditFilteredFile(fileInfo, options);
                     continue;
                 }
 
@@ -271,10 +345,15 @@ public class FileScanner : IFileScanner
                     SizeBytes = fileInfo.Length,
                     LastModified = fileInfo.LastWriteTimeUtc,
                     DiscoveredAt = DateTime.UtcNow,
-                    IsOnDisk = true,
+                    IsOnDisk = !IsCloudPlaceholder(fileInfo),
                     IsCloudFile = options.DetectCloudFiles && IsCloudFile(fileInfo)
                 };
 
+                if (entry.IsCloudFile)
+                {
+                    if (entry.IsOnDisk) _auditCloudLocal++;
+                    else _auditCloudOnly++;
+                }
                 results.Add(entry);
                 scanProgress.FilesScanned++;
                 scanProgress.TotalBytes += fileInfo.Length;
@@ -293,10 +372,14 @@ public class FileScanner : IFileScanner
             }
             catch (UnauthorizedAccessException ex)
             {
+                _auditFilesAccessDenied++;
+                AuditWarning("File access denied", filePath);
                 _logger?.LogWarning($"Access denied to file {filePath}: {ex.Message}");
             }
             catch (IOException ex)
             {
+                _auditFilesIoErrors++;
+                AuditWarning("File I/O error", filePath);
                 _logger?.LogWarning($"Error reading file {filePath}: {ex.Message}");
             }
         }
@@ -312,11 +395,15 @@ public class FileScanner : IFileScanner
             catch (OperationCanceledException) { throw; }
             catch (UnauthorizedAccessException ex)
             {
+                _auditFoldersAccessDenied++;
+                AuditWarning("Cannot list subfolders", directoryPath);
                 _logger?.LogWarning($"Access denied listing directories in {directoryPath}: {ex.Message}");
                 scanProgress.Errors.Add(directoryPath);
             }
             catch (IOException ex)
             {
+                _auditFoldersIoErrors++;
+                AuditWarning("Folder listing I/O", directoryPath);
                 _logger?.LogWarning($"IO error listing directories in {directoryPath}: {ex.Message}");
                 scanProgress.Errors.Add(directoryPath);
             }
@@ -328,15 +415,20 @@ public class FileScanner : IFileScanner
                     throw new OperationCanceledException();
                 }
 
+                _auditFoldersEncountered++;
                 string dirName = Path.GetFileName(subDir);
                 if (options.ExcludeFolders.Contains(dirName))
                 {
+                    _auditFoldersExcluded++;
+                    AuditWarning("Excluded folder", subDir);
                     _logger?.LogDebug($"Skipping excluded folder: {subDir}");
                     continue;
                 }
 
                 if (!options.FollowSymbolicLinks && IsSymbolicLink(subDir))
                 {
+                    _auditFoldersSkippedLinks++;
+                    AuditWarning("Skipped link", subDir);
                     _logger?.LogDebug($"Skipping symbolic link: {subDir}");
                     continue;
                 }
@@ -351,6 +443,7 @@ public class FileScanner : IFileScanner
                 catch (Exception ex)
                 {
                     _logger?.LogWarning($"Error scanning subdirectory {subDir}: {ex.Message}");
+                    AuditWarning("Subdirectory error", subDir);
                     scanProgress.Errors.Add(subDir);
                 }
             }
@@ -566,7 +659,7 @@ public class FileScanner : IFileScanner
                         SizeBytes = fileInfo.Length,
                         LastModified = fileInfo.LastWriteTimeUtc,
                         DiscoveredAt = DateTime.UtcNow,
-                        IsOnDisk = true,
+                        IsOnDisk = !IsCloudPlaceholder(fileInfo),
                         IsCloudFile = options.DetectCloudFiles && IsCloudFile(fileInfo)
                     };
 
@@ -694,10 +787,19 @@ public class FileScanner : IFileScanner
     /// <summary>
     /// Detects if a file is cloud-based (OneDrive, Google Drive, Dropbox, etc).
     /// </summary>
+    // Cloud Files API attributes: offline, recall-on-open, recall-on-data-access.
+    // A placeholder may exist in the directory without its bytes being hydrated.
+    private static bool IsCloudPlaceholder(FileInfo file)
+    {
+        FileAttributes a = file.Attributes;
+        const FileAttributes RecallOnOpen = (FileAttributes)0x00040000;
+        const FileAttributes RecallOnDataAccess = (FileAttributes)0x00400000;
+        return (a & (FileAttributes.Offline | RecallOnOpen | RecallOnDataAccess)) != 0;
+    }
     private bool IsCloudFile(FileInfo fileInfo)
     {
         // Check for OneDrive attributes
-        if ((fileInfo.Attributes & (FileAttributes)0x00001000) != 0) // FILE_ATTRIBUTE_RECALL_ON_OPEN
+        if (IsCloudPlaceholder(fileInfo))
         {
             return true;
         }

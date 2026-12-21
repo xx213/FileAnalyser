@@ -265,7 +265,7 @@ public class DriveDetectorService : IUSBDriveDetector, IDisposable
             string volumeName = (drive.VolumeLabel ?? "").ToLowerInvariant();
             string path = drive.Name.ToLowerInvariant();
 
-            if (volumeName.Contains("onedrive") || volumeName.Contains("dropbox") || 
+            if (volumeName.Contains("onedrive") || volumeName.Contains("dropbox") ||
                 volumeName.Contains("gdrive") || volumeName.Contains("sync") ||
                 path.Contains("onedrive") || path.Contains("dropbox") || path.Contains("gdrive"))
             {

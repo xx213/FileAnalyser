@@ -24,11 +24,11 @@ public sealed record DuplicateDetectionStrategy
     /// <summary>Returns the optimal strategy for a given storage type.</summary>
     public static DuplicateDetectionStrategy For(DriveStorageType driveType) => driveType switch
     {
-        DriveStorageType.HDD     => new() { MaxDegreeOfParallelism = 1, SortGroupFilesByPath = true  },
-        DriveStorageType.SSD     => new() { MaxDegreeOfParallelism = 4, SortGroupFilesByPath = false },
-        DriveStorageType.NVMe    => new() { MaxDegreeOfParallelism = 8, SortGroupFilesByPath = false },
+        DriveStorageType.HDD => new() { MaxDegreeOfParallelism = 1, SortGroupFilesByPath = true },
+        DriveStorageType.SSD => new() { MaxDegreeOfParallelism = 4, SortGroupFilesByPath = false },
+        DriveStorageType.NVMe => new() { MaxDegreeOfParallelism = 8, SortGroupFilesByPath = false },
         DriveStorageType.Network => new() { MaxDegreeOfParallelism = 2, SortGroupFilesByPath = false },
-        _                        => new() { MaxDegreeOfParallelism = 1, SortGroupFilesByPath = true  }
+        _ => new() { MaxDegreeOfParallelism = 1, SortGroupFilesByPath = true }
     };
 
     /// <summary>

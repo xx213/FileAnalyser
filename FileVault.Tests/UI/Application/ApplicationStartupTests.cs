@@ -1,5 +1,4 @@
 using FileVault.Desktop;
-using Xunit;
 
 namespace FileVault.Tests.UI.Application
 {

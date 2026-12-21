@@ -1,6 +1,5 @@
 using FileVault.Core.Services;
 using FileVault.Data.Models;
-using System.Text.Json;
 
 namespace FileVault.Tests.Unit;
 

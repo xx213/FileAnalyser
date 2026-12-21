@@ -139,10 +139,10 @@ public class FileEntryViewModel : INotifyPropertyChanged
         }
     }
 
-    public string LocationIcon => IsCloudFile ? "☁" : "💻";
+    public string LocationIcon => IsCloudFile ? (IsOnDisk ? "☁✓" : "☁") : "💻";
 
     public string LocationToolTip => IsCloudFile
-        ? $"Cloud file{(string.IsNullOrWhiteSpace(CloudProvider) ? string.Empty : $" ({CloudProvider})")}"
+        ? $"Cloud file ({(string.IsNullOrWhiteSpace(CloudProvider) ? "provider unknown" : CloudProvider)}), {(IsOnDisk ? "locally available" : "online-only")}"
         : "Local file";
 
     /// <summary>

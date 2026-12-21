@@ -1,6 +1,3 @@
-using System.Windows;
-using Xunit;
-
 namespace FileVault.Tests.UI
 {
     /// <summary>

@@ -1,5 +1,3 @@
-using Xunit;
-
 namespace FileVault.Tests.UI
 {
     /// <summary>

@@ -1,7 +1,6 @@
 using FileVault.Core.Scanning;
 using FileVault.Core.Services;
 using FileVault.Data.Context;
-using FileVault.Data.Models;
 using FileVault.Data.Repositories;
 using FileVault.Desktop.ViewModels;
 using Microsoft.EntityFrameworkCore;

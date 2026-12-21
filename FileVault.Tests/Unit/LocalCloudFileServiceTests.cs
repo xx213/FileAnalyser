@@ -1,8 +1,5 @@
-using System.IO;
-using System.Threading.Tasks;
 using FileVault.Core.Services;
 using FileVault.Data.Models;
-using Xunit;
 
 namespace FileVault.Tests.Unit;
 
