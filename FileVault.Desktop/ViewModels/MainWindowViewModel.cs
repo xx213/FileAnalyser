@@ -9,6 +9,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace FileVault.Desktop.ViewModels;
@@ -79,6 +80,105 @@ public class MainWindowViewModel : INotifyPropertyChanged
         _batchCopyElapsed = DateTime.UtcNow - _batchCopyStartedUtc.Value;
         OnPropertyChanged(nameof(BatchCopyElapsedFormatted));
     }
+    // Increment 6: bounded, in-memory disk usage history sampled every two seconds.
+    // Delta = free bytes at start minus current free bytes. Positive means more used.
+    private readonly List<(double Seconds, double DeltaGiB)> _batchSourceSamples = new();
+    private readonly List<(double Seconds, double DeltaGiB)> _batchTargetSamples = new();
+    private DateTime _batchChartStartUtc;
+    private const int MaxBatchChartSamples = 300;
+    private PointCollection _batchSourceUsagePoints = new();
+    private PointCollection _batchTargetUsagePoints = new();
+    private string _batchSourceChartRange = "Waiting for copy";
+    private string _batchTargetChartRange = "Waiting for copy";
+    private string _batchChartTimeLabel = "Elapsed: 0:00";
+
+    public PointCollection BatchSourceUsagePoints
+    {
+        get => _batchSourceUsagePoints;
+        private set { _batchSourceUsagePoints = value; OnPropertyChanged(nameof(BatchSourceUsagePoints)); }
+    }
+    public PointCollection BatchTargetUsagePoints
+    {
+        get => _batchTargetUsagePoints;
+        private set { _batchTargetUsagePoints = value; OnPropertyChanged(nameof(BatchTargetUsagePoints)); }
+    }
+    public string BatchSourceChartRange
+    {
+        get => _batchSourceChartRange;
+        private set { _batchSourceChartRange = value; OnPropertyChanged(nameof(BatchSourceChartRange)); }
+    }
+    public string BatchTargetChartRange
+    {
+        get => _batchTargetChartRange;
+        private set { _batchTargetChartRange = value; OnPropertyChanged(nameof(BatchTargetChartRange)); }
+    }
+    public string BatchChartTimeLabel
+    {
+        get => _batchChartTimeLabel;
+        private set { _batchChartTimeLabel = value; OnPropertyChanged(nameof(BatchChartTimeLabel)); }
+    }
+
+    private void ResetBatchCharts()
+    {
+        _batchSourceSamples.Clear();
+        _batchTargetSamples.Clear();
+        _batchChartStartUtc = DateTime.UtcNow;
+        BatchSourceUsagePoints = new PointCollection();
+        BatchTargetUsagePoints = new PointCollection();
+        BatchSourceChartRange = "Waiting for first sample";
+        BatchTargetChartRange = "Waiting for first sample";
+        BatchChartTimeLabel = "Elapsed: 0:00";
+        CaptureBatchChartSample();
+    }
+
+    private static void AddBoundedSample(List<(double Seconds, double DeltaGiB)> samples, double seconds, double delta)
+    {
+        samples.Add((seconds, delta));
+        if (samples.Count > MaxBatchChartSamples) samples.RemoveAt(0);
+    }
+
+    private static PointCollection BuildUsageLine(List<(double Seconds, double DeltaGiB)> samples, double endSeconds)
+    {
+        // Fixed plot coordinates: x=30..510, y=10..130, zero baseline y=70.
+        PointCollection points = new();
+        double maxAbs = Math.Max(0.05, samples.Count == 0 ? 0.05 : samples.Max(s => Math.Abs(s.DeltaGiB)));
+        double maxTime = Math.Max(2.0, endSeconds);
+        foreach (var sample in samples)
+        {
+            double x = 30 + 480 * Math.Clamp(sample.Seconds / maxTime, 0, 1);
+            double y = 70 - 60 * Math.Clamp(sample.DeltaGiB / maxAbs, -1, 1);
+            points.Add(new Point(x, y));
+        }
+        points.Freeze();
+        return points;
+    }
+
+    private static string UsageRangeLabel(List<(double Seconds, double DeltaGiB)> samples)
+    {
+        if (samples.Count == 0) return "No samples available";
+        double peak = Math.Max(0.05, samples.Max(s => Math.Abs(s.DeltaGiB)));
+        double latest = samples[^1].DeltaGiB;
+        return $"Used-space delta: {latest:+0.000;-0.000;0.000} GiB | Y range: -{peak:N2} to +{peak:N2} GiB";
+    }
+
+    private void CaptureBatchChartSample()
+    {
+        double seconds = Math.Max(0, (DateTime.UtcNow - _batchChartStartUtc).TotalSeconds);
+        string systemRoot = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
+        long? sourceFree = ReadDriveFree(systemRoot);
+        long? targetFree = string.IsNullOrWhiteSpace(BatchCopyDestinationFolder)
+            ? null : ReadDriveFree(BatchCopyDestinationFolder);
+        const double gib = 1024.0 * 1024 * 1024;
+        if (sourceFree.HasValue && _batchSourceFreeAtStart.HasValue)
+            AddBoundedSample(_batchSourceSamples, seconds, (_batchSourceFreeAtStart.Value - sourceFree.Value) / gib);
+        if (targetFree.HasValue && _batchTargetFreeAtStart.HasValue)
+            AddBoundedSample(_batchTargetSamples, seconds, (_batchTargetFreeAtStart.Value - targetFree.Value) / gib);
+        BatchSourceUsagePoints = BuildUsageLine(_batchSourceSamples, seconds);
+        BatchTargetUsagePoints = BuildUsageLine(_batchTargetSamples, seconds);
+        BatchSourceChartRange = UsageRangeLabel(_batchSourceSamples);
+        BatchTargetChartRange = UsageRangeLabel(_batchTargetSamples);
+        //BatchChartTimeLabel = $"Elapsed: {TimeSpan.FromSeconds(seconds):hh:mm:ss} | 2-second samples | most recent 300 points";
+    }
     private DispatcherTimer? _batchDiskTimer;
     private long? _batchSourceFreeAtStart;
     private long? _batchTargetFreeAtStart;
@@ -136,6 +236,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         string systemDrive = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
         _batchSourceFreeAtStart = ReadDriveFree(systemDrive);
         _batchTargetFreeAtStart = ReadDriveFree(BatchCopyDestinationFolder);
+        ResetBatchCharts();
         UpdateBatchDiskMonitors();
         _batchDiskTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -148,6 +249,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     {
         UpdateBatchDiskMonitors();
         UpdateBatchCopyElapsed();
+        CaptureBatchChartSample();
     }
     private void StopBatchDiskMonitors()
     {
@@ -1763,6 +1865,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         finally
         {
             UpdateBatchCopyElapsed();
+            CaptureBatchChartSample();
             StopBatchDiskMonitors();
             IsBatchCopying = false;
             CurrentExportingFileName = string.Empty;

@@ -658,6 +658,51 @@
                                     <TextBlock Text="{Binding BatchCopyTargetDriveMonitor}" TextWrapping="Wrap" FontSize="12" Foreground="#212529" />
                                 </StackPanel>
                             </Border>
+                            <!-- FileVault disk delta chart: Y is change in used GiB, X is elapsed time. -->
+                            <Border Background="White" BorderBrush="#C2D4FF" BorderThickness="1"
+                                    CornerRadius="4" Padding="10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="System drive used-space change over time" FontSize="12"
+                                               FontWeight="SemiBold" Foreground="#495057" />
+                                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <Canvas Width="520" Height="145" Background="#FAFCFF">
+                                            <Line X1="30" Y1="10" X2="30" Y2="130" Stroke="#AAB4C0" />
+                                            <Line X1="30" Y1="70" X2="510" Y2="70" Stroke="#AAB4C0" StrokeDashArray="3,3" />
+                                            <Line X1="30" Y1="130" X2="510" Y2="130" Stroke="#AAB4C0" />
+                                            <TextBlock Canvas.Left="1" Canvas.Top="7" Text="+" Foreground="#6C757D" />
+                                            <TextBlock Canvas.Left="1" Canvas.Top="63" Text="0" Foreground="#6C757D" />
+                                            <TextBlock Canvas.Left="1" Canvas.Top="119" Text="-" Foreground="#6C757D" />
+                                            <Polyline Points="{Binding BatchSourceUsagePoints, Mode=OneWay}"
+                                                      Stroke="#007BFF" StrokeThickness="2.5" StrokeLineJoin="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="{Binding BatchSourceChartRange}" FontSize="11" Foreground="#495057" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding BatchChartTimeLabel}" FontSize="10" Foreground="#6C757D" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="White" BorderBrush="#A9DFBF" BorderThickness="1"
+                                    CornerRadius="4" Padding="10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="Destination drive used-space change over time" FontSize="12"
+                                               FontWeight="SemiBold" Foreground="#495057" />
+                                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <Canvas Width="520" Height="145" Background="#FAFFFA">
+                                            <Line X1="30" Y1="10" X2="30" Y2="130" Stroke="#AAB4C0" />
+                                            <Line X1="30" Y1="70" X2="510" Y2="70" Stroke="#AAB4C0" StrokeDashArray="3,3" />
+                                            <Line X1="30" Y1="130" X2="510" Y2="130" Stroke="#AAB4C0" />
+                                            <TextBlock Canvas.Left="1" Canvas.Top="7" Text="+" Foreground="#6C757D" />
+                                            <TextBlock Canvas.Left="1" Canvas.Top="63" Text="0" Foreground="#6C757D" />
+                                            <TextBlock Canvas.Left="1" Canvas.Top="119" Text="-" Foreground="#6C757D" />
+                                            <Polyline Points="{Binding BatchTargetUsagePoints, Mode=OneWay}"
+                                                      Stroke="#28A745" StrokeThickness="2.5" StrokeLineJoin="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="{Binding BatchTargetChartRange}" FontSize="11" Foreground="#495057" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding BatchChartTimeLabel}" FontSize="10" Foreground="#6C757D" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="Positive values mean less free disk space than at start. Negative values mean space was freed. This is whole-drive activity, not FileVault-only usage."
+                                       FontSize="10" Foreground="#6C757D" TextWrapping="Wrap" Margin="0,0,0,8" />
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
