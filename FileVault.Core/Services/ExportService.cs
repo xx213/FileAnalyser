@@ -8,73 +8,111 @@ using System.Text.Json.Serialization;
 namespace FileVault.Core.Services;
 
 /// <summary>
-/// Exports scan results and duplicate groups to CSV and JSON formats.
+/// Exports scan results, duplicate groups and files.
+/// Supports incremental copying and destination-drive cloud staging.
 /// </summary>
 public class ExportService : IExportService
 {
     private readonly ICloudFileService? _cloudFileService;
     private readonly string _tempDownloadRoot;
 
-    public ExportService(ICloudFileService? cloudFileService = null, int cloudDownloadMaxRetries = 3, TimeSpan? cloudDownloadAttemptTimeout = null, long cloudDownloadSizeTimeoutThreshold = 50 * 1024 * 1024)
-    {
-        _cloudFileService = cloudFileService;
-        _tempDownloadRoot = Path.Combine(Path.GetTempPath(), "FileVaultExports");
-        _ = Directory.CreateDirectory(_tempDownloadRoot);
-        _cloudDownloadMaxRetries = cloudDownloadMaxRetries;
-        _cloudDownloadAttemptTimeout = cloudDownloadAttemptTimeout ?? TimeSpan.FromMinutes(2);
-        _cloudDownloadSizeTimeoutThreshold = cloudDownloadSizeTimeoutThreshold;
-    }
-
-    private async Task<CloudDownloadResult?> SafeDownloadToTempAsync(FileEntry file, CancellationToken cancellationToken)
-    {
-        if (_cloudFileService == null)
-        {
-            return null;
-        }
-
-        int attempt = 0;
-        bool largeFile = file.SizeBytes >= _cloudDownloadSizeTimeoutThreshold && _cloudDownloadSizeTimeoutThreshold > 0;
-        while (attempt < _cloudDownloadMaxRetries && !cancellationToken.IsCancellationRequested)
-        {
-            attempt++;
-            try
-            {
-                TimeSpan attemptTimeout = largeFile ? TimeSpan.FromMinutes(10) : _cloudDownloadAttemptTimeout;
-                using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(attemptTimeout);
-                CloudDownloadResult result = await _cloudFileService.DownloadToTempAsync(file, _tempDownloadRoot, cts.Token);
-                return result;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                // Propagate cancellation
-                throw;
-            }
-            catch
-            {
-                // swallow and retry
-                if (attempt >= _cloudDownloadMaxRetries)
-                {
-                    return null;
-                }
-                await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken);
-            }
-        }
-
-        return null;
-    }
-
-    // Download retry / timeout policy
     private readonly int _cloudDownloadMaxRetries;
     private readonly TimeSpan _cloudDownloadAttemptTimeout;
     private readonly long _cloudDownloadSizeTimeoutThreshold;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    /// <inheritdoc />
+    public ExportService(
+        ICloudFileService? cloudFileService = null,
+        int cloudDownloadMaxRetries = 3,
+        TimeSpan? cloudDownloadAttemptTimeout = null,
+        long cloudDownloadSizeTimeoutThreshold = 50 * 1024 * 1024)
+    {
+        _cloudFileService = cloudFileService;
+
+        _tempDownloadRoot = Path.Combine(
+            Path.GetTempPath(),
+            "FileVaultExports");
+
+        _cloudDownloadMaxRetries = Math.Max(1, cloudDownloadMaxRetries);
+
+        _cloudDownloadAttemptTimeout =
+            cloudDownloadAttemptTimeout ?? TimeSpan.FromMinutes(2);
+
+        _cloudDownloadSizeTimeoutThreshold =
+            cloudDownloadSizeTimeoutThreshold;
+    }
+
+    // ============================================================
+    // CLOUD DOWNLOAD
+    // ============================================================
+
+    private async Task<CloudDownloadResult?> SafeDownloadToTempAsync(
+        FileEntry file,
+        string stagingDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (_cloudFileService == null)
+            return null;
+
+        bool largeFile =
+            _cloudDownloadSizeTimeoutThreshold > 0 &&
+            file.SizeBytes >= _cloudDownloadSizeTimeoutThreshold;
+
+        for (int attempt = 1;
+             attempt <= _cloudDownloadMaxRetries;
+             attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                TimeSpan timeout = largeFile
+                    ? TimeSpan.FromMinutes(10)
+                    : _cloudDownloadAttemptTimeout;
+
+                using CancellationTokenSource cts =
+                    CancellationTokenSource.CreateLinkedTokenSource(
+                        cancellationToken);
+
+                cts.CancelAfter(timeout);
+
+                CloudDownloadResult result =
+                    await _cloudFileService.DownloadToTempAsync(
+                        file,
+                        stagingDirectory,
+                        cts.Token);
+
+                return result;
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch when (attempt < _cloudDownloadMaxRetries)
+            {
+                await Task.Delay(
+                    TimeSpan.FromSeconds(2 * attempt),
+                    cancellationToken);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    // ============================================================
+    // CSV EXPORT
+    // ============================================================
+
     public async Task ExportToCsvAsync(
         IEnumerable<FileEntry> files,
         string filePath,
@@ -83,26 +121,41 @@ public class ExportService : IExportService
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
         StringBuilder sb = new();
-        _ = sb.AppendLine("FileName,FullPath,FileType,SizeBytes,LastModified,IsCloudFile,IsOnDisk,DirectoryPath");
 
-        foreach (FileEntry f in files)
+        sb.AppendLine(
+            "FileName,FullPath,FileType,SizeBytes," +
+            "LastModified,IsCloudFile,IsOnDisk,DirectoryPath");
+
+        foreach (FileEntry file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _ = sb.AppendLine(string.Join(",",
-                CsvEscape(f.FileName),
-                CsvEscape(f.FullPath),
-                CsvEscape(f.FileType),
-                f.SizeBytes.ToString(CultureInfo.InvariantCulture),
-                f.LastModified.ToString("o", CultureInfo.InvariantCulture),
-                f.IsCloudFile.ToString(CultureInfo.InvariantCulture),
-                f.IsOnDisk.ToString(CultureInfo.InvariantCulture),
-                CsvEscape(f.DirectoryPath)));
+
+            sb.AppendLine(string.Join(",",
+                CsvEscape(file.FileName),
+                CsvEscape(file.FullPath),
+                CsvEscape(file.FileType),
+                file.SizeBytes.ToString(CultureInfo.InvariantCulture),
+                file.LastModified.ToString(
+                    "o",
+                    CultureInfo.InvariantCulture),
+                file.IsCloudFile.ToString(
+                    CultureInfo.InvariantCulture),
+                file.IsOnDisk.ToString(
+                    CultureInfo.InvariantCulture),
+                CsvEscape(file.DirectoryPath)));
         }
 
-        await File.WriteAllTextAsync(filePath, sb.ToString(), Encoding.UTF8, cancellationToken);
+        await File.WriteAllTextAsync(
+            filePath,
+            sb.ToString(),
+            Encoding.UTF8,
+            cancellationToken);
     }
 
-    /// <inheritdoc />
+    // ============================================================
+    // JSON EXPORT
+    // ============================================================
+
     public async Task ExportToJsonAsync(
         IEnumerable<FileEntry> files,
         string filePath,
@@ -110,21 +163,19 @@ public class ExportService : IExportService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        List<FileExportRecord> records = files.Select(f => new FileExportRecord(f)).ToList();
-        string json = JsonSerializer.Serialize(records, JsonOptions);
-        await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, cancellationToken);
+        List<FileExportRecord> records =
+            files.Select(f => new FileExportRecord(f)).ToList();
+
+        string json =
+            JsonSerializer.Serialize(records, JsonOptions);
+
+        await File.WriteAllTextAsync(
+            filePath,
+            json,
+            Encoding.UTF8,
+            cancellationToken);
     }
 
-    private static async Task<string> ComputeFileHashAsync(string path, CancellationToken cancellationToken)
-    {
-        using MD5 md5 = MD5.Create();
-        //To do Gets stuck hetre bif connection or somehting is lost
-        await using FileStream stream = File.OpenRead(path);
-        byte[] hash = await md5.ComputeHashAsync(stream, cancellationToken);
-        return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
-    }
-
-    /// <inheritdoc />
     public async Task ExportDuplicatesToJsonAsync(
         IEnumerable<DuplicateGroup> groups,
         string filePath,
@@ -132,12 +183,50 @@ public class ExportService : IExportService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        List<DuplicateGroupExportRecord> records = groups.Select(g => new DuplicateGroupExportRecord(g)).ToList();
-        string json = JsonSerializer.Serialize(records, JsonOptions);
-        await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, cancellationToken);
+        List<DuplicateGroupExportRecord> records =
+            groups.Select(g =>
+                new DuplicateGroupExportRecord(g)).ToList();
+
+        string json =
+            JsonSerializer.Serialize(records, JsonOptions);
+
+        await File.WriteAllTextAsync(
+            filePath,
+            json,
+            Encoding.UTF8,
+            cancellationToken);
     }
 
-    /// <inheritdoc />
+    // ============================================================
+    // HASHING
+    // ============================================================
+
+    private static async Task<string> ComputeFileHashAsync(
+        string path,
+        CancellationToken cancellationToken)
+    {
+        using MD5 md5 = MD5.Create();
+
+        await using FileStream stream = new(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            81920,
+            true);
+
+        byte[] hash =
+            await md5.ComputeHashAsync(
+                stream,
+                cancellationToken);
+
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    // ============================================================
+    // EXPORT ORIGINAL FILES
+    // ============================================================
+
     public async Task ExportOriginalsToFolderAsync(
         IEnumerable<DuplicateGroup> duplicateGroups,
         string sourceRoot,
@@ -146,57 +235,87 @@ public class ExportService : IExportService
         IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(sourceRoot) || string.IsNullOrWhiteSpace(destinationRoot))
-        {
-            throw new ArgumentException("Source and destination roots must be provided.");
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationRoot);
 
-        List<FileEntry?> originals = duplicateGroups
-            .Select(g => g.OriginalFile)
-            .Where(f => f != null && !string.IsNullOrWhiteSpace(f.FullPath))
-            .ToList();
+        List<FileEntry> originals =
+            duplicateGroups
+                .Select(g => g.OriginalFile)
+                .Where(f =>
+                    f != null &&
+                    !string.IsNullOrWhiteSpace(f.FullPath))
+                .Select(f => f!)
+                .ToList();
 
-        long total = originals.Count;
         long processed = 0;
 
-        foreach (FileEntry? file in originals)
+        foreach (FileEntry file in originals)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (file == null)
-            {
-                continue;
-            }
 
             try
             {
-                string relPath = Path.GetRelativePath(sourceRoot, file.FullPath);
-                string destPath = Path.Combine(destinationRoot, relPath);
-                string? destDir = Path.GetDirectoryName(destPath);
-                if (!Directory.Exists(destDir))
-                {
-                    _ = Directory.CreateDirectory(destDir!);
-                }
+                string relativePath =
+                    Path.GetRelativePath(
+                        sourceRoot,
+                        file.FullPath);
 
-                if (!File.Exists(destPath))
+                string destinationPath =
+                    Path.Combine(
+                        destinationRoot,
+                        relativePath);
+
+                string? directory =
+                    Path.GetDirectoryName(destinationPath);
+
+                if (!string.IsNullOrWhiteSpace(directory))
+                    Directory.CreateDirectory(directory);
+
+                if (!File.Exists(destinationPath))
                 {
-                    using FileStream sourceStream = File.Open(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    using FileStream destStream = File.Open(destPath, FileMode.CreateNew, FileAccess.Write);
-                    await sourceStream.CopyToAsync(destStream, cancellationToken);
+                    await using FileStream sourceStream =
+                        File.Open(
+                            file.FullPath,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.Read);
+
+                    await using FileStream destinationStream =
+                        File.Open(
+                            destinationPath,
+                            FileMode.CreateNew,
+                            FileAccess.Write);
+
+                    await sourceStream.CopyToAsync(
+                        destinationStream,
+                        cancellationToken);
                 }
-                // else: skip or log warning (file exists)
             }
-            catch (Exception)
+            catch (OperationCanceledException)
             {
-                // Optionally log or collect errors for reporting
+                throw;
             }
+            catch
+            {
+                // Continue processing remaining files.
+            }
+
             processed++;
-            progress?.Report(new ExportProgressInfo { ProcessedFiles = processed, TotalFiles = total });
+
+            progress?.Report(new ExportProgressInfo
+            {
+                ProcessedFiles = processed,
+                TotalFiles = originals.Count
+            });
+
             currentFileProgress?.Report(file.FullPath);
         }
-        progress?.Report(new ExportProgressInfo { ProcessedFiles = total, TotalFiles = total });
     }
 
-    /// <inheritdoc />
+    // ============================================================
+    // EXPORT UNIQUE FILES
+    // ============================================================
+
     public async Task ExportUniqueFilesToFolderAsync(
         IEnumerable<FileEntry> files,
         IEnumerable<DuplicateGroup> duplicateGroups,
@@ -209,176 +328,35 @@ public class ExportService : IExportService
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationRoot);
 
-        _ = Directory.CreateDirectory(destinationRoot);
-
         HashSet<string> duplicatePaths = new(
-            duplicateGroups.SelectMany(g => g.Files)
-                           .Select(f => f.FullPath),
+            duplicateGroups
+                .SelectMany(g => g.Files)
+                .Select(f => f.FullPath),
             StringComparer.OrdinalIgnoreCase);
 
-        List<FileEntry> uniqueFiles = files
-            .Where(f => !duplicatePaths.Contains(f.FullPath))
-            .GroupBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToList();
+        List<FileEntry> uniqueFiles =
+            files
+                .Where(f =>
+                    !duplicatePaths.Contains(f.FullPath))
+                .GroupBy(
+                    f => f.FullPath,
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
 
-        if (uniqueFiles.Count == 0)
-        {
-            progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = 0 });
-            return;
-        }
-
-        long processed = 0;
-
-        // Separate locally-available files and cloud-only placeholders to allow queued async handling for cloud files.
-        List<FileEntry> localFiles = uniqueFiles.Where(f => f.IsOnDisk).ToList();
-        List<FileEntry> cloudFiles = uniqueFiles.Where(f => f.IsCloudFile && !f.IsOnDisk).ToList();
-
-        // Helper to report progress safely
-        void ReportProcessed(string? currentFile = null)
-        {
-            long proc = Interlocked.Increment(ref processed);
-            progress?.Report(new ExportProgressInfo { ProcessedFiles = proc, TotalFiles = uniqueFiles.Count });
-            if (!string.IsNullOrWhiteSpace(currentFile) && currentFileProgress != null)
-            {
-                currentFileProgress.Report(currentFile);
-            }
-        }
-
-        // First copy local files serially (preserve order, avoid excessive parallel disk reads)
-        foreach (FileEntry file in localFiles)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            string relativePath = Path.GetRelativePath(sourceRoot, file.FullPath);
-            string destinationPath = Path.Combine(destinationRoot, relativePath);
-            string? destinationDirectory = Path.GetDirectoryName(destinationPath);
-            if (!string.IsNullOrWhiteSpace(destinationDirectory))
-            {
-                _ = Directory.CreateDirectory(destinationDirectory);
-            }
-
-            // If destination exists and matches size and hash, skip copy to save time
-            if (File.Exists(destinationPath))
-            {
-                FileInfo destInfo = new(destinationPath);
-                if (destInfo.Length == file.SizeBytes)
-                {
-                    // compute hashes to ensure identical content
-                    string destHash = await ComputeFileHashAsync(destinationPath, cancellationToken);
-                    string srcHash = await ComputeFileHashAsync(file.FullPath, cancellationToken);
-                    if (string.Equals(destHash, srcHash, StringComparison.OrdinalIgnoreCase))
-                    {
-                        // skip copying
-                        ReportProcessed();
-                        continue;
-                    }
-                }
-            }
-
-            await using FileStream sourceStream = File.Open(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            await using FileStream destinationStream = File.Open(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await sourceStream.CopyToAsync(destinationStream, cancellationToken);
-
-            ReportProcessed(file.FullPath);
-        }
-
-        // Now process cloud files in a queued parallel manner to allow concurrent downloads/copies
-        if (cloudFiles.Count > 0)
-        {
-            int maxDop = Math.Max(1, Math.Min(Environment.ProcessorCount, 4));
-            await Parallel.ForEachAsync(cloudFiles, new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = maxDop }, async (file, token) =>
-            {
-                try
-                {
-                    string relativePath = Path.GetRelativePath(sourceRoot, file.FullPath);
-                    string destinationPath = Path.Combine(destinationRoot, relativePath);
-                    string? destinationDirectory = Path.GetDirectoryName(destinationPath);
-                    if (!string.IsNullOrWhiteSpace(destinationDirectory))
-                    {
-                        _ = Directory.CreateDirectory(destinationDirectory);
-                    }
-
-                    // If destination exists and matches size and hash, skip
-                    if (File.Exists(destinationPath))
-                    {
-                        FileInfo destInfo = new(destinationPath);
-                        if (destInfo.Length == file.SizeBytes)
-                        {
-                            string destHash = await ComputeFileHashAsync(destinationPath, token);
-                            string srcHash = string.Empty;
-                            if (File.Exists(file.FullPath))
-                            {
-                                srcHash = await ComputeFileHashAsync(file.FullPath, token);
-                            }
-
-                            if (!string.IsNullOrEmpty(srcHash) && string.Equals(destHash, srcHash, StringComparison.OrdinalIgnoreCase))
-                            {
-                                ReportProcessed(file.FullPath);
-                                return;
-                            }
-                        }
-                    }
-
-                    string? localSourcePath = null;
-                    bool downloadedNow = false;
-
-                    if (File.Exists(file.FullPath))
-                    {
-                        localSourcePath = file.FullPath;
-                    }
-                    else if (_cloudFileService != null && file.IsCloudFile)
-                    {
-                        // Download to temp
-                        CloudDownloadResult dl = await _cloudFileService.DownloadToTempAsync(file, _tempDownloadRoot, token);
-                        localSourcePath = dl.LocalPath;
-                        downloadedNow = dl.DownloadedNow;
-                    }
-
-                    if (localSourcePath == null && _cloudFileService != null && file.IsCloudFile)
-                    {
-                        // Attempt guarded download with timeout/retries
-                        CloudDownloadResult? dl = await SafeDownloadToTempAsync(file, token);
-                        if (dl != null && !string.IsNullOrEmpty(dl.LocalPath))
-                        {
-                            localSourcePath = dl.LocalPath;
-                            downloadedNow = dl.DownloadedNow;
-                        }
-                    }
-
-                    if (!string.IsNullOrEmpty(localSourcePath) && File.Exists(localSourcePath))
-                    {
-                        await using FileStream sourceStream = File.Open(localSourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                        await using FileStream destinationStream = File.Open(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-                        await sourceStream.CopyToAsync(destinationStream, token);
-
-                        // If we downloaded this file for the export, attempt to delete the temp local copy
-                        if (downloadedNow && _cloudFileService != null)
-                        {
-                            _ = await _cloudFileService.TryDeleteLocalCopyAsync(localSourcePath!, token);
-                        }
-                    }
-                    else
-                    {
-                        // No local copy and no cloud service available; skip.
-                    }
-                }
-                catch
-                {
-                    // swallow per-file errors; continue with others
-                }
-                finally
-                {
-                    ReportProcessed(file.FullPath);
-                }
-            });
-        }
-
-        // Ensure final report equals total
-        progress?.Report(new ExportProgressInfo { ProcessedFiles = uniqueFiles.Count, TotalFiles = uniqueFiles.Count });
+        await CopyAllFilesToFolderAsync(
+            uniqueFiles,
+            sourceRoot,
+            destinationRoot,
+            progress,
+            currentFileProgress,
+            cancellationToken);
     }
 
-    /// <inheritdoc />
+    // ============================================================
+    // EXPORT DEDUPLICATED LIBRARY
+    // ============================================================
+
     public async Task ExportDeduplicatedLibraryToFolderAsync(
         IEnumerable<FileEntry> files,
         IEnumerable<DuplicateGroup> duplicateGroups,
@@ -391,146 +369,67 @@ public class ExportService : IExportService
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationRoot);
 
-        _ = Directory.CreateDirectory(destinationRoot);
-
-        List<FileEntry> allFiles = files.ToList();
-        List<DuplicateGroup> groups = duplicateGroups.ToList();
+        List<DuplicateGroup> groups =
+            duplicateGroups.ToList();
 
         HashSet<string> duplicatePaths = new(
-            groups.SelectMany(g => g.Files)
-                  .Select(f => f.FullPath),
+            groups
+                .SelectMany(g => g.Files)
+                .Select(f => f.FullPath),
             StringComparer.OrdinalIgnoreCase);
 
         HashSet<string> originalPaths = new(
-            groups.Where(g => g.OriginalFile != null)
-                  .Select(g => g.OriginalFile!.FullPath),
+            groups
+                .Where(g => g.OriginalFile != null)
+                .Select(g => g.OriginalFile!.FullPath),
             StringComparer.OrdinalIgnoreCase);
 
-        List<FileEntry> filesToCopy = allFiles
-            .Where(f => originalPaths.Contains(f.FullPath) || !duplicatePaths.Contains(f.FullPath))
-            .GroupBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToList();
+        List<FileEntry> filesToCopy =
+            files
+                .Where(f =>
+                    originalPaths.Contains(f.FullPath) ||
+                    !duplicatePaths.Contains(f.FullPath))
+                .GroupBy(
+                    f => f.FullPath,
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
 
-        string[] sourceDirectories = Directory.Exists(sourceRoot)
-            ? Directory.GetDirectories(sourceRoot, "*", SearchOption.AllDirectories)
-            : Array.Empty<string>();
-
-        foreach (string dir in sourceDirectories)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string relativeDir = Path.GetRelativePath(sourceRoot, dir);
-            string targetDir = Path.Combine(destinationRoot, relativeDir);
-            _ = Directory.CreateDirectory(targetDir);
-        }
-
-        if (filesToCopy.Count == 0)
-        {
-            progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = 0 });
-            return;
-        }
-
-        long processed = 0;
-        foreach (FileEntry file in filesToCopy)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            string relativePath = Path.GetRelativePath(sourceRoot, file.FullPath);
-            string destinationPath = Path.Combine(destinationRoot, relativePath);
-            string? destinationDirectory = Path.GetDirectoryName(destinationPath);
-            if (!string.IsNullOrWhiteSpace(destinationDirectory))
-            {
-                _ = Directory.CreateDirectory(destinationDirectory);
-            }
-
-            string finalDestinationPath = GetCollisionSafeDestinationPath(destinationPath);
-
-            await using FileStream sourceStream = File.Open(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            await using FileStream destinationStream = File.Open(finalDestinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await sourceStream.CopyToAsync(destinationStream, cancellationToken);
-
-            processed++;
-            progress?.Report(new ExportProgressInfo { ProcessedFiles = processed, TotalFiles = filesToCopy.Count });
-            currentFileProgress?.Report(file.FullPath);
-        }
-
-        progress?.Report(new ExportProgressInfo { ProcessedFiles = filesToCopy.Count, TotalFiles = filesToCopy.Count });
+        await CopyAllFilesToFolderAsync(
+            filesToCopy,
+            sourceRoot,
+            destinationRoot,
+            progress,
+            currentFileProgress,
+            cancellationToken);
     }
 
-    // ── helpers ───────────────────────────────────────────────────────────────
+    // ============================================================
+    // DELETE DUPLICATES
+    // ============================================================
 
-    private static string CsvEscape(string value)
-    {
-        return value.Contains(',') || value.Contains('"') || value.Contains('\n') ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
-    }
-
-    private static string GetCollisionSafeDestinationPath(string destinationPath)
-    {
-        if (!File.Exists(destinationPath))
-        {
-            return destinationPath;
-        }
-
-        string directory = Path.GetDirectoryName(destinationPath) ?? string.Empty;
-        string fileNameWithoutExtension = Path.GetFileNameWithoutExtension(destinationPath);
-        string extension = Path.GetExtension(destinationPath);
-        string timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        return Path.Combine(directory, $"{fileNameWithoutExtension}-{timestamp}{extension}");
-    }
-
-    // ── serialisation DTOs ────────────────────────────────────────────────────
-
-    private sealed record FileExportRecord(
-        string FileName,
-        string FullPath,
-        string FileType,
-        long SizeBytes,
-        DateTime LastModified,
-        bool IsCloudFile,
-        bool IsOnDisk,
-        string DirectoryPath)
-    {
-        public FileExportRecord(FileEntry f) : this(
-            f.FileName, f.FullPath, f.FileType, f.SizeBytes,
-            f.LastModified, f.IsCloudFile, f.IsOnDisk, f.DirectoryPath)
-        { }
-    }
-
-    private sealed record DuplicateGroupExportRecord(
-        string FileHash,
-        long FileSizeBytes,
-        long WastedSpaceBytes,
-        int FileCount,
-        string? OriginalFilePath,
-        List<string> DuplicateFilePaths)
-    {
-        public DuplicateGroupExportRecord(DuplicateGroup g) : this(
-            g.FileHash,
-            g.FileSizeBytes,
-            g.WastedSpaceBytes,
-            g.Files.Count,
-            g.OriginalFile?.FullPath,
-            g.DuplicateFiles.Select(f => f.FullPath).ToList())
-        { }
-    }
-
-    /// <inheritdoc />
     public async Task<long> DeleteDuplicatesAsync(
         IEnumerable<DuplicateGroup> duplicateGroups,
         IProgress<ExportProgressInfo>? progress = null,
         IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default)
     {
-        List<FileEntry> toDelete = duplicateGroups
-            .Where(g => g.HasIdentifiedOriginal)
-            .SelectMany(g => g.DuplicateFiles)
-            .Where(f => !string.IsNullOrWhiteSpace(f.FullPath))
-            .ToList();
+        List<FileEntry> toDelete =
+            duplicateGroups
+                .Where(g => g.HasIdentifiedOriginal)
+                .SelectMany(g => g.DuplicateFiles)
+                .Where(f =>
+                    !string.IsNullOrWhiteSpace(f.FullPath))
+                .ToList();
 
-        long total = toDelete.Count;
         long deleted = 0;
+        long processed = 0;
 
-        progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = total });
+        progress?.Report(new ExportProgressInfo
+        {
+            ProcessedFiles = 0,
+            TotalFiles = toDelete.Count
+        });
 
         foreach (FileEntry file in toDelete)
         {
@@ -544,129 +443,450 @@ public class ExportService : IExportService
                 deleted++;
             }
 
-            progress?.Report(new ExportProgressInfo { ProcessedFiles = deleted, TotalFiles = total });
+            processed++;
+
+            progress?.Report(new ExportProgressInfo
+            {
+                ProcessedFiles = processed,
+                TotalFiles = toDelete.Count
+            });
         }
 
         await Task.CompletedTask;
+
         return deleted;
     }
 
-    /// <inheritdoc />
-    // FILEVAULT_INCREMENTAL_CLOUD_V1
+    // ============================================================
+    // INCREMENTAL COPY
+    // ============================================================
+
+    // FILEVAULT_INCREMENTAL_CLOUD_V2
+
     public async Task CopyAllFilesToFolderAsync(
-        IEnumerable<FileEntry> files, string sourceRoot, string destinationRoot,
+        IEnumerable<FileEntry> files,
+        string sourceRoot,
+        string destinationRoot,
         IProgress<ExportProgressInfo>? progress = null,
         IProgress<string>? currentFileProgress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationRoot);
-        string source = Path.GetFullPath(sourceRoot);
-        string dest = Path.GetFullPath(destinationRoot);
-        string sourcePrefix = Path.TrimEndingDirectorySeparator(source) + Path.DirectorySeparatorChar;
-        if (string.Equals(Path.TrimEndingDirectorySeparator(source), Path.TrimEndingDirectorySeparator(dest), StringComparison.OrdinalIgnoreCase)
-            || dest.StartsWith(sourcePrefix, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Destination must not be inside source.");
 
-        // Do not stage cloud data on C:. One operation-owned staging file per changed item,
-        // in the same directory as the final destination.
-        List<FileEntry> list = files.Where(f => !string.IsNullOrWhiteSpace(f.FullPath))
-            .GroupBy(f => f.FullPath, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First()).ToList();
-        Directory.CreateDirectory(dest);
-        long processed = 0, copied = 0, skipped = 0;
+        string source = Path.GetFullPath(sourceRoot);
+        string destination = Path.GetFullPath(destinationRoot);
+
+        string sourcePrefix =
+            Path.TrimEndingDirectorySeparator(source) +
+            Path.DirectorySeparatorChar;
+
+        if (string.Equals(
+                Path.TrimEndingDirectorySeparator(source),
+                Path.TrimEndingDirectorySeparator(destination),
+                StringComparison.OrdinalIgnoreCase) ||
+            destination.StartsWith(
+                sourcePrefix,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Destination must not be inside source.");
+        }
+
+        List<FileEntry> fileList =
+            files
+                .Where(f =>
+                    !string.IsNullOrWhiteSpace(f.FullPath))
+                .GroupBy(
+                    f => f.FullPath,
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+
+        Directory.CreateDirectory(destination);
+
+        long processed = 0;
+        long copied = 0;
+        long skipped = 0;
+
         List<string> failures = new();
-        progress?.Report(new ExportProgressInfo { ProcessedFiles = 0, TotalFiles = list.Count });
-        foreach (FileEntry file in list)
+
+        progress?.Report(new ExportProgressInfo
+        {
+            ProcessedFiles = 0,
+            TotalFiles = fileList.Count
+        });
+
+        foreach (FileEntry file in fileList)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            //Todo :Why is cloud path null?
-            string relative = Path.GetRelativePath(source, file.FullPath);
-            if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            {
-                failures.Add($"Outside source: {file.FullPath}");
-                processed++;
-                progress?.Report(new ExportProgressInfo { ProcessedFiles = processed, TotalFiles = list.Count });
-                continue;
-            }
-            string target = Path.Combine(dest, relative);
+
             string? stage = null;
             string? downloaded = null;
             bool ownsDownload = false;
+
             try
             {
-                bool exists = File.Exists(target);
-                if (exists)
+                string relativePath =
+                    Path.GetRelativePath(
+                        source,
+                        file.FullPath);
+
+                if (Path.IsPathRooted(relativePath) ||
+                    relativePath == ".." ||
+                    relativePath.StartsWith(
+                        ".." + Path.DirectorySeparatorChar,
+                        StringComparison.Ordinal))
                 {
-                    FileInfo old = new(target);
-                    // UTC timestamp tolerance handles filesystem timestamp precision differences.
-                    if (old.Length == file.SizeBytes && Math.Abs((old.LastWriteTimeUtc - file.LastModified.ToUniversalTime()).TotalSeconds) <= 2)
+                    throw new IOException(
+                        $"File is outside source: {file.FullPath}");
+                }
+
+                string target =
+                    Path.Combine(
+                        destination,
+                        relativePath);
+
+                // ------------------------------------------------
+                // INCREMENTAL CHECK
+                // ------------------------------------------------
+
+                if (File.Exists(target))
+                {
+                    FileInfo existingFile = new(target);
+
+                    bool sameSize =
+                        existingFile.Length == file.SizeBytes;
+
+                    bool sameTimestamp =
+                        Math.Abs(
+                            (existingFile.LastWriteTimeUtc -
+                             file.LastModified.ToUniversalTime())
+                            .TotalSeconds) <= 2;
+
+                    if (sameSize && sameTimestamp)
                     {
                         skipped++;
                         continue;
                     }
                 }
-                string dir = Path.GetDirectoryName(target)!;
-                Directory.CreateDirectory(dir);
-                stage = Path.Combine(dir, ".filevault-" + Guid.NewGuid().ToString("N") + ".partial");
+
+                // ------------------------------------------------
+                // DESTINATION STAGING
+                // ------------------------------------------------
+
+                string directory =
+                    Path.GetDirectoryName(target)!;
+
+                Directory.CreateDirectory(directory);
+
+                stage = Path.Combine(
+                    directory,
+                    ".filevault-" +
+                    Guid.NewGuid().ToString("N") +
+                    ".partial");
+
                 string inputPath = file.FullPath;
+
+                // ------------------------------------------------
+                // CLOUD FILE HANDLING
+                // ------------------------------------------------
+
                 if (file.IsCloudFile && !file.IsOnDisk)
                 {
+                    // FIX FOR ORIGINAL LINE 616:
+                    // Do not assign to the readonly field.
+
                     if (_cloudFileService == null)
-                        throw new NotSupportedException("Cloud provider download adapter not configured.");
-                    // Provider adapter receives a staging directory on the destination drive.
-                    CloudDownloadResult dl = await _cloudFileService.DownloadToTempAsync(file, dir, cancellationToken);
-                    if (string.IsNullOrWhiteSpace(dl.LocalPath) || !File.Exists(dl.LocalPath))
-                        throw new IOException("Cloud provider did not return genuine local content.");
-                    inputPath = dl.LocalPath;
-                    downloaded = dl.LocalPath;
-                    ownsDownload = dl.DownloadedNow;
-                    // Reject adapter output outside destination drive staging; do not silently use C:.
-                    string downloadFull = Path.GetFullPath(inputPath);
-                    string driveRoot = Path.GetPathRoot(dest)!;
-                    if (!downloadFull.StartsWith(driveRoot, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("Cloud adapter staged content outside destination drive.");
+                    {
+                        throw new InvalidOperationException(
+                            "Cloud download service is not configured. " +
+                            "Register ICloudFileService before " +
+                            "copying cloud-only files.");
+                    }
+
+                    // Download into destination directory,
+                    // not the Windows temporary directory.
+
+                    CloudDownloadResult? downloadResult =
+                        await SafeDownloadToTempAsync(
+                            file,
+                            directory,
+                            cancellationToken);
+
+                    if (downloadResult == null ||
+                        string.IsNullOrWhiteSpace(
+                            downloadResult.LocalPath) ||
+                        !File.Exists(downloadResult.LocalPath))
+                    {
+                        throw new IOException(
+                            $"Cloud download failed: {file.FullPath}");
+                    }
+
+                    inputPath = downloadResult.LocalPath;
+                    downloaded = downloadResult.LocalPath;
+                    ownsDownload = downloadResult.DownloadedNow;
+
+                    // Verify cloud staging remains
+                    // on the destination drive.
+
+                    string downloadFull =
+                        Path.GetFullPath(inputPath);
+
+                    string destinationRootPath =
+                        Path.GetPathRoot(destination)!;
+
+                    if (!downloadFull.StartsWith(
+                            destinationRootPath,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new IOException(
+                            "Cloud adapter staged content " +
+                            "outside destination drive.");
+                    }
                 }
-                await using (FileStream input = new(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
-                await using (FileStream output = new(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
-                    await input.CopyToAsync(output, cancellationToken);
+
+                // ------------------------------------------------
+                // COPY TO PARTIAL FILE
+                // ------------------------------------------------
+
+                await using (FileStream input = new(
+                    inputPath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read,
+                    81920,
+                    true))
+                await using (FileStream output = new(
+                    stage,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    81920,
+                    true))
+                {
+                    await input.CopyToAsync(
+                        output,
+                        cancellationToken);
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
-                FileInfo tempInfo = new(stage);
-                if (tempInfo.Length != file.SizeBytes)
-                    throw new IOException($"Size verification failed for {file.FullPath}: expected {file.SizeBytes}, got {tempInfo.Length}.");
-                File.SetLastWriteTimeUtc(stage, file.LastModified.ToUniversalTime());
-                // File.Move with overwrite is used only after staging completed successfully.
+
+                // ------------------------------------------------
+                // VERIFY FILE SIZE
+                // ------------------------------------------------
+
+                FileInfo stagedFile = new(stage);
+
+                if (stagedFile.Length != file.SizeBytes)
+                {
+                    throw new IOException(
+                        $"Size verification failed for " +
+                        $"{file.FullPath}. " +
+                        $"Expected {file.SizeBytes}, " +
+                        $"received {stagedFile.Length}.");
+                }
+
+                File.SetLastWriteTimeUtc(
+                    stage,
+                    file.LastModified.ToUniversalTime());
+
+                // ------------------------------------------------
+                // COMMIT COMPLETED FILE
+                // ------------------------------------------------
+
                 if (File.Exists(target))
                 {
-                    string backup = Path.Combine(dir, ".filevault-" + Guid.NewGuid().ToString("N") + ".backup");
-                    File.Replace(stage, target, backup);
+                    string backup = Path.Combine(
+                        directory,
+                        ".filevault-" +
+                        Guid.NewGuid().ToString("N") +
+                        ".backup");
+
+                    File.Replace(
+                        stage,
+                        target,
+                        backup);
+
                     stage = null;
-                    try { File.Delete(backup); } catch { /* retained backup if cleanup fails */ }
+
+                    try
+                    {
+                        File.Delete(backup);
+                    }
+                    catch
+                    {
+                        // Preserve backup if cleanup fails.
+                    }
                 }
                 else
                 {
                     File.Move(stage, target);
                     stage = null;
                 }
+
                 copied++;
             }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { failures.Add($"{file.FullPath}: {ex.Message}"); }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                failures.Add(
+                    $"{file.FullPath}: {ex.Message}");
+            }
             finally
             {
-                if (stage != null) { try { File.Delete(stage); } catch { } }
-                if (ownsDownload && downloaded != null && _cloudFileService != null)
+                // ------------------------------------------------
+                // CLEAN UP PARTIAL FILE
+                // ------------------------------------------------
+
+                if (stage != null)
                 {
-                    try { await _cloudFileService.TryDeleteLocalCopyAsync(downloaded, CancellationToken.None); }
-                    catch { }
+                    try
+                    {
+                        File.Delete(stage);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup.
+                    }
                 }
+
+                // ------------------------------------------------
+                // CLEAN UP CLOUD DOWNLOAD
+                // ------------------------------------------------
+
+                if (ownsDownload &&
+                    downloaded != null &&
+                    _cloudFileService != null)
+                {
+                    try
+                    {
+                        await _cloudFileService
+                            .TryDeleteLocalCopyAsync(
+                                downloaded,
+                                CancellationToken.None);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup.
+                    }
+                }
+
                 processed++;
-                currentFileProgress?.Report(file.FullPath);
-                progress?.Report(new ExportProgressInfo { ProcessedFiles = processed, TotalFiles = list.Count });
+
+                currentFileProgress?.Report(
+                    file.FullPath);
+
+                progress?.Report(new ExportProgressInfo
+                {
+                    ProcessedFiles = processed,
+                    TotalFiles = fileList.Count
+                });
             }
         }
+
         cancellationToken.ThrowIfCancellationRequested();
+
+        // --------------------------------------------------------
+        // REPORT FAILURES
+        // --------------------------------------------------------
+
         if (failures.Count > 0)
-            throw new IOException($"Copied {copied}, skipped unchanged {skipped}, failed {failures.Count}:\n" + string.Join("\n", failures.Take(30)));
+        {
+            throw new IOException(
+                $"Copied {copied}, " +
+                $"skipped unchanged {skipped}, " +
+                $"failed {failures.Count}:\n" +
+                string.Join(
+                    "\n",
+                    failures.Take(30)));
+        }
+    }
+
+    // ============================================================
+    // HELPERS
+    // ============================================================
+
+    private static string CsvEscape(string value)
+    {
+        return value.Contains(',') ||
+               value.Contains('"') ||
+               value.Contains('\n')
+            ? $"\"{value.Replace("\"", "\"\"")}\""
+            : value;
+    }
+
+    private static string GetCollisionSafeDestinationPath(
+        string destinationPath)
+    {
+        if (!File.Exists(destinationPath))
+            return destinationPath;
+
+        string directory =
+            Path.GetDirectoryName(destinationPath)
+            ?? string.Empty;
+
+        string name =
+            Path.GetFileNameWithoutExtension(destinationPath);
+
+        string extension =
+            Path.GetExtension(destinationPath);
+
+        return Path.Combine(
+            directory,
+            $"{name}-{Guid.NewGuid():N}{extension}");
+    }
+
+    // ============================================================
+    // SERIALISATION RECORDS
+    // ============================================================
+
+    private sealed record FileExportRecord(
+        string FileName,
+        string FullPath,
+        string FileType,
+        long SizeBytes,
+        DateTime LastModified,
+        bool IsCloudFile,
+        bool IsOnDisk,
+        string DirectoryPath)
+    {
+        public FileExportRecord(FileEntry file) : this(
+            file.FileName,
+            file.FullPath,
+            file.FileType,
+            file.SizeBytes,
+            file.LastModified,
+            file.IsCloudFile,
+            file.IsOnDisk,
+            file.DirectoryPath)
+        {
+        }
+    }
+
+    private sealed record DuplicateGroupExportRecord(
+        string FileHash,
+        long FileSizeBytes,
+        long WastedSpaceBytes,
+        int FileCount,
+        string? OriginalFilePath,
+        List<string> DuplicateFilePaths)
+    {
+        public DuplicateGroupExportRecord(
+            DuplicateGroup group) : this(
+            group.FileHash,
+            group.FileSizeBytes,
+            group.WastedSpaceBytes,
+            group.Files.Count,
+            group.OriginalFile?.FullPath,
+            group.DuplicateFiles
+                .Select(f => f.FullPath)
+                .ToList())
+        {
+        }
     }
 }
